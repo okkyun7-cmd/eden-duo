@@ -137,7 +137,11 @@ android {
                 applicationIdSuffix = ".nightly"
                 manifestPlaceholders += mapOf("appNameSuffix" to " Nightly")
             } else {
-                manifestPlaceholders += mapOf("appNameSuffix" to "")
+                // Eden Duo (okkyun7-cmd fork): Retroid Pocket Duo build. Its own package id, so it
+                // installs beside the official Eden Duo and the in-app updater (which only runs
+                // for the official package) never replaces it.
+                applicationIdSuffix = ".rpduo"
+                manifestPlaceholders += mapOf("appNameSuffix" to " RP Duo")
             }
 
             isMinifyEnabled = true

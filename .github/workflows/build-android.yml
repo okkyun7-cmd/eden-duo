@@ -99,18 +99,18 @@ jobs:
             ~/.cache/cpm
           key: eden-duo-${{ runner.os }}-${{ hashFiles('src/android/**/*.kts', 'cpmfile.json') }}
 
-      - name: Build (mainline, relWithDebInfo)
+      - name: Build (mainline, release)
         working-directory: src/android
         run: |
           export CPM_SOURCE_CACHE="$HOME/.cache/cpm"
           chmod +x gradlew
           GRADLE_OPTS="-Dorg.gradle.parallel=false -Dorg.gradle.workers.max=$(nproc)"
           # Native first: CMake configure generates the SDL Java sources the Kotlin compile needs.
-          ./gradlew --no-daemon $GRADLE_OPTS :app:externalNativeBuildMainlineRelWithDebInfo
-          ./gradlew --no-daemon $GRADLE_OPTS assembleMainlineRelWithDebInfo
+          ./gradlew --no-daemon $GRADLE_OPTS :app:externalNativeBuildMainlineRelease
+          ./gradlew --no-daemon $GRADLE_OPTS assembleMainlineRelease
 
       - uses: actions/upload-artifact@v4
         with:
           name: EdenDuo-apk
-          path: src/android/app/build/outputs/apk/mainline/relWithDebInfo/*.apk
+          path: src/android/app/build/outputs/apk/mainline/release/*.apk
           if-no-files-found: error
