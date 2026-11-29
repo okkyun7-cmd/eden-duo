@@ -75,6 +75,8 @@ class YuzuApplication : Application() {
         Log.logDeviceInfo()
         // Eden Duo: one-time defaults for the Retroid Pocket Duo (no-op elsewhere).
         org.yuzu.yuzu_emu.duo.DuoDeviceProfile.applyOnce(this)
+        // Eden Duo: driver packages bundled in the APK -> driver manager list (Adreno 722 only).
+        org.yuzu.yuzu_emu.duo.BundledGpuDrivers.installOnce(this)
         ControllerNavigationGlobalHook.install(this)
 
         createNotificationChannels()

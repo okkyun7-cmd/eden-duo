@@ -42,6 +42,54 @@ jobs:
           yes | "$SM" --licenses > /dev/null || true
           "$SM" --install "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370" "cmake;3.31.6"
 
+      # Eden Duo: bundle the Retroid Pocket Duo (Adreno 722) Turnip driver. The app copies it into
+      # the GPU driver manager list on first start on an Adreno 722; it is not activated.
+      - name: Bundle Turnip Duo driver (sherft2607/turnip-adreno722-duo)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRIVER_REPO: sherft2607/turnip-adreno722-duo
+          DRIVER_TAG: "5.1"
+        run: |
+          set -euo pipefail
+          out=src/android/app/src/main/assets/gpu_drivers
+          mkdir -p "$out" /tmp/drv
+          gh api "repos/$DRIVER_REPO/releases/tags/$DRIVER_TAG" > /tmp/drv/release.json
+          python3 - "$out" <<'PY'
+          import json, os, subprocess, sys, zipfile
+          out = sys.argv[1]
+          rel = json.load(open("/tmp/drv/release.json"))
+          assets = [a for a in rel["assets"] if a["name"].lower().endswith(".zip")]
+          print("release", rel["tag_name"], "assets:", [a["name"] for a in rel["assets"]])
+
+          def has_meta(z):
+              return any(n.lower().endswith(".json") and "/" not in n.strip("/") for n in z.namelist())
+
+          found = []
+          for a in assets:
+              path = os.path.join("/tmp/drv", a["name"])
+              subprocess.run(["curl", "-sSfL", "-o", path, a["browser_download_url"]], check=True)
+              with zipfile.ZipFile(path) as z:
+                  print(a["name"], "->", z.namelist()[:20])
+                  if has_meta(z):
+                      found.append((a["name"], path))
+                      continue
+                  # A bundle of several driver packages: take the .adpkg.zip files inside.
+                  for n in z.namelist():
+                      if n.lower().endswith(".zip"):
+                          inner = os.path.join("/tmp/drv", os.path.basename(n))
+                          with open(inner, "wb") as f:
+                              f.write(z.read(n))
+                          with zipfile.ZipFile(inner) as zi:
+                              if has_meta(zi):
+                                  found.append((os.path.basename(n), inner))
+          if not found:
+              sys.exit("No driver package with a meta.json found in release " + rel["tag_name"])
+          for name, path in found:
+              os.replace(path, os.path.join(out, name))
+              print("bundled", name)
+          PY
+          ls -l "$out"
+
       - name: Cache Gradle and CPM downloads
         uses: actions/cache@v4
         with:
