@@ -26,6 +26,7 @@ include(DetectPlatform)
 include(DetectArchitecture)
 include(DefaultConfig)
 include(UseLTO)
+include(RemovePGO)
 include(FasterLinker)
 include(UseCcache)
 include(CMakeDependentOption)
@@ -202,13 +203,8 @@ endif()
 
 # Set runtime library to MD/MDd for all configurations
 if(MSVC)
-    if (YUZU_USE_BUNDLED_QT AND ARCHITECTURE_arm64)
-        set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-        set(libflag MT)
-    else()
-        set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
-        set(libflag MD)
-    endif()
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+    set(libflag MD)
 
     # Force all projects (including external dependencies) to use the same runtime
     set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} /${libflag}")
@@ -252,7 +248,7 @@ cmake_dependent_option(ENABLE_LIBUSB "Enable the use of LibUSB" ON "WIN32 OR LIN
 cmake_dependent_option(ENABLE_OPENGL "Enable OpenGL" ON "NOT (WIN32 AND ARCHITECTURE_arm64) AND NOT APPLE AND NOT ANDROID" OFF)
 mark_as_advanced(FORCE ENABLE_OPENGL)
 
-option(ENABLE_WEB_SERVICE "Enable web services (telemetry, etc.)" ON)
+option(ENABLE_WEB_SERVICE "Enable web services (multiplayer, etc.)" ON)
 option(ENABLE_WIFI_SCAN "Enable WiFi scanning" OFF)
 
 cmake_dependent_option(USE_DISCORD_PRESENCE "Enables Discord Rich Presence" OFF "ENABLE_QT" OFF)
@@ -396,7 +392,9 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/bin)
 set(THREADS_PREFER_PTHREAD_FLAG ON)
 find_package(Threads REQUIRED)
 
-find_package(RenderDoc MODULE)
+if (NOT CMAKE_CROSSCOMPILING)
+    find_package(RenderDoc MODULE)
+endif()
 
 # openssl funniness
 if (YUZU_USE_BUNDLED_OPENSSL)
@@ -566,10 +564,6 @@ if (NOT YUZU_STATIC_ROOM)
         find_package(biscuit)
     endif()
 
-    if (ENABLE_WEB_SERVICE OR ENABLE_UPDATE_CHECKER)
-        find_package(cpp-jwt)
-    endif()
-
     if (ARCHITECTURE_arm64 OR DYNARMIC_TESTS)
         find_package(oaknut)
     endif()
@@ -594,7 +588,7 @@ endif()
 # Qt stuff
 if (ENABLE_QT)
     if (YUZU_USE_BUNDLED_QT)
-        AddQt(Eden-CI/Qt 6.11.1)
+        AddJsonPackage(NAME qt MODULE_PATH)
     else()
         message(STATUS "Using system Qt")
         if (NOT Qt6_DIR)
@@ -650,6 +644,39 @@ if (ENABLE_QT)
     set(QT_MAJOR_VERSION 6)
     # Qt6 sets cxx_std_17 and we need to undo that
     set_target_properties(Qt6::Platform PROPERTIES INTERFACE_COMPILE_FEATURES "")
+
+    if (CMAKE_CROSSCOMPILING)
+        foreach(exe moc rcc uic)
+            if(TARGET Qt6::${exe})
+                message(STATUS "Target: ${exe}")
+                get_target_property(${exe}_path Qt6::${exe} IMPORTED_LOCATION)
+                message(STATUS "  Before: ${${exe}_path}")
+
+                set(libexec_path "${QT_HOST_PATH}/libexec/${exe}")
+                set(bin_path "${QT_HOST_PATH}/libexec/${exe}")
+
+                # set CMAKE_AUTO{MOC,RCC,UIC}_EXECUTABLE vars
+                string(TOUPPER "${exe}" upper_exe)
+
+                if (EXISTS "${libexec_path}")
+                    set_target_properties(Qt6::${exe} PROPERTIES IMPORTED_LOCATION "${libexec_path}")
+
+                    # cmake moment
+                    set(CMAKE_AUTO${upper_exe}_EXECUTABLE "${QT_HOST_PATH}/libexec/${exe}" CACHE STRING "" FORCE)
+                elseif(EXISTS "${bin_path}")
+                    set_target_properties(Qt6::${exe} PROPERTIES IMPORTED_LOCATION "${bin_path}")
+
+                    # cmake moment
+                    set(CMAKE_AUTO${upper_exe}_EXECUTABLE "${QT_HOST_PATH}/bin/${exe}" CACHE STRING "" FORCE)
+                else()
+                    # TODO: handle
+                endif()
+
+                get_target_property(${exe}_path Qt6::${exe} IMPORTED_LOCATION)
+                message(STATUS "  After: ${${exe}_path}")
+            endif()
+        endforeach()
+    endif()
 
     ## Qt Externals ##
 

@@ -37,6 +37,8 @@ add_executable(yuzu
     applets/qt_web_browser_scripts.h
     bootmanager.cpp
     bootmanager.h
+    cheat_overlay.cpp
+    cheat_overlay.h
     configuration/configuration_shared.cpp
     configuration/configuration_shared.h
     configuration/configure.ui
@@ -173,6 +175,8 @@ add_executable(yuzu
     loading_screen.ui
 
     main.cpp
+    memory_scanner.cpp
+    memory_scanner.h
 
     multiplayer/chat_room.cpp
     multiplayer/chat_room.h
@@ -415,6 +419,9 @@ endif()
 
 target_link_libraries(yuzu PRIVATE hydro::carbon jacinth::jacinth)
 target_link_libraries(yuzu PRIVATE common core input_common frontend_common network video_core qt_common)
+if (ENABLE_WEB_SERVICE)
+    target_link_libraries(yuzu PRIVATE web_service)
+endif()
 target_link_libraries(yuzu PRIVATE Boost::headers Qt6::Widgets Qt6::Charts Qt6::Concurrent)
 target_link_libraries(yuzu PRIVATE ${PLATFORM_LIBRARIES} Threads::Threads)
 if (ENABLE_OPENGL)
@@ -475,6 +482,8 @@ if (WIN32 AND ENABLE_UPDATE_CHECKER)
     add_executable(updater updater/updater.cpp)
     set_target_properties(updater PROPERTIES OUTPUT_NAME "eden-updater")
     target_link_libraries(updater PRIVATE Boost::process Boost::asio ws2_32)
+
+    RemovePGO(updater)
 
     # need to link to stdc++exp (on glibc++ only) for std::print on mingw
     if (MINGW)

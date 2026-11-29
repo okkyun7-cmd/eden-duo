@@ -10,7 +10,7 @@
 #include <vector>
 #include "common/common_types.h"
 #include "common/socket_types.h"
-#include "web_service/web_result.h"
+#include "common/web_result.h"
 
 namespace AnnounceMultiplayerRoom {
 
@@ -21,10 +21,7 @@ struct GameInfo {
 };
 
 struct Member {
-    std::string username;
     std::string nickname;
-    std::string display_name;
-    std::string avatarUrl;
     Network::IPv4Address fake_ip;
     GameInfo game;
 };
