@@ -14,14 +14,15 @@ import org.yuzu.yuzu_emu.utils.NativeConfig
 /**
  * Eden Duo: GPU driver packages shipped inside the APK (assets/gpu_drivers/, put there by the
  * CI build) are copied into the driver manager's storage on an Adreno 722 (Retroid Pocket Duo),
- * and the first one that is new to this install (the standard build before any variant) becomes the
- * active GPU driver. Choosing another
- * driver (or the system driver) afterwards sticks: a package is handled once, by file name, so
- * only a build that ships a package with a new file name selects again.
+ * and the package named in gpu_drivers/default.txt becomes the active GPU driver the first time it
+ * arrives. The other packages are only listed. Choosing another driver (or the system driver)
+ * afterwards sticks: a package is handled once, by file name, so only a build whose default has
+ * a new file name selects again. Without default.txt, the first new standard package is chosen.
  */
 object BundledGpuDrivers {
     private const val ASSET_DIR = "gpu_drivers"
     private const val PREFS = "eden_duo_bundled_gpu_drivers"
+    private const val DEFAULT_FILE = "default.txt"
 
     /** A standard package name ends in its version: "Turnip-Duo-v7.7.zip", not "...-v7.7-lrz.zip". */
     private val STANDARD_PACKAGE = Regex(".*-v[0-9][0-9.]*\\.zip", RegexOption.IGNORE_CASE)
@@ -37,6 +38,12 @@ object BundledGpuDrivers {
                 .orEmpty()
             if (bundled.isEmpty()) {
                 return
+            }
+            val defaultName = try {
+                context.assets.open("$ASSET_DIR/$DEFAULT_FILE").bufferedReader()
+                    .use { it.readText().trim() }.ifEmpty { null }
+            } catch (e: Exception) {
+                null
             }
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val pending = bundled.filterNot { prefs.getBoolean(it, false) }
@@ -67,7 +74,12 @@ object BundledGpuDrivers {
                     target.delete()
                 } else {
                     Log.info("[BundledGpuDrivers] added $name to the driver manager")
-                    if (!selected) {
+                    val isDefault = if (defaultName != null) {
+                        name == defaultName
+                    } else {
+                        STANDARD_PACKAGE.matches(name)
+                    }
+                    if (!selected && isDefault) {
                         selected = select(target)
                     }
                 }

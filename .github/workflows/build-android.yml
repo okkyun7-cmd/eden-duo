@@ -42,51 +42,58 @@ jobs:
           yes | "$SM" --licenses > /dev/null || true
           "$SM" --install "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370" "cmake;3.31.6"
 
-      # Eden Duo: bundle the Retroid Pocket Duo (Adreno 722) Turnip driver from this fork's own
-      # driver repository (latest release). On first start on an Adreno 722 the app copies the
-      # packages into the GPU driver manager and selects the standard (non -p1) one.
-      - name: Bundle Turnip Duo driver (okkyun7-cmd/turnip-adreno722-duo, latest)
+      # Eden Duo: bundle fixed Turnip builds for the Retroid Pocket Duo (Adreno 722). On first
+      # start on an Adreno 722 the app copies them into the GPU driver manager and selects the
+      # one named in gpu_drivers/default.txt; the others are only listed.
+      - name: Bundle Turnip drivers
         env:
           GH_TOKEN: ${{ github.token }}
-          DRIVER_REPO: okkyun7-cmd/turnip-adreno722-duo
+          # repo | release tag | asset name regex (full match) | default (yes/no)
+          DRIVERS: |
+            sherft2607/turnip-adreno722-duo|5.1|Turnip-Duo-v5\.1\.zip|no
+            faux123/turnip-faux123-driver|v1.2.10|.*\.zip|no
+            okkyun7-cmd/turnip-adreno722-duo|7.8|Turnip-Duo-v7\.8\.zip|yes
         run: |
           set -euo pipefail
           out=src/android/app/src/main/assets/gpu_drivers
           mkdir -p "$out" /tmp/drv
-          gh api "repos/$DRIVER_REPO/releases/latest" > /tmp/drv/release.json
           python3 - "$out" <<'PY'
-          import json, os, subprocess, sys, zipfile
+          import json, os, re, subprocess, sys, zipfile
           out = sys.argv[1]
-          rel = json.load(open("/tmp/drv/release.json"))
-          assets = [a for a in rel["assets"] if a["name"].lower().endswith(".zip")]
-          print("release", rel["tag_name"], "assets:", [a["name"] for a in rel["assets"]])
 
-          def has_meta(z):
-              return any(n.lower().endswith(".json") and "/" not in n.strip("/") for n in z.namelist())
-
-          found = []
-          for a in assets:
-              path = os.path.join("/tmp/drv", a["name"])
-              subprocess.run(["curl", "-sSfL", "-o", path, a["browser_download_url"]], check=True)
+          def has_meta(path):
               with zipfile.ZipFile(path) as z:
-                  print(a["name"], "->", z.namelist()[:20])
-                  if has_meta(z):
-                      found.append((a["name"], path))
+                  return any(n.lower().endswith(".json") and "/" not in n.strip("/")
+                             for n in z.namelist())
+
+          default = None
+          for line in os.environ["DRIVERS"].strip().splitlines():
+              repo, tag, pattern, is_default = [f.strip() for f in line.split("|")]
+              rel = json.loads(subprocess.run(
+                  ["gh", "api", f"repos/{repo}/releases/tags/{tag}"],
+                  check=True, capture_output=True, text=True).stdout)
+              names = [a["name"] for a in rel["assets"]]
+              print(f"{repo} {tag}: assets {names}")
+              picked = None
+              for a in rel["assets"]:
+                  if not re.fullmatch(pattern, a["name"]):
                       continue
-                  # A bundle of several driver packages: take the .adpkg.zip files inside.
-                  for n in z.namelist():
-                      if n.lower().endswith(".zip"):
-                          inner = os.path.join("/tmp/drv", os.path.basename(n))
-                          with open(inner, "wb") as f:
-                              f.write(z.read(n))
-                          with zipfile.ZipFile(inner) as zi:
-                              if has_meta(zi):
-                                  found.append((os.path.basename(n), inner))
-          if not found:
-              sys.exit("No driver package with a meta.json found in release " + rel["tag_name"])
-          for name, path in found:
-              os.replace(path, os.path.join(out, name))
-              print("bundled", name)
+                  path = os.path.join("/tmp/drv", a["name"])
+                  subprocess.run(["curl", "-sSfL", "-o", path, a["browser_download_url"]],
+                                 check=True)
+                  if has_meta(path):
+                      picked = (a["name"], path)
+                      break
+                  print(f"  {a['name']}: no meta.json, not a driver package")
+              if picked is None:
+                  sys.exit(f"{repo} {tag}: no driver package matching {pattern}")
+              os.replace(picked[1], os.path.join(out, picked[0]))
+              print(f"bundled {picked[0]}" + (" (default)" if is_default == "yes" else ""))
+              if is_default == "yes":
+                  default = picked[0]
+          if default:
+              with open(os.path.join(out, "default.txt"), "w") as f:
+                  f.write(default + "\n")
           PY
           ls -l "$out"
 
