@@ -673,6 +673,10 @@ struct Values {
         linkage, false, "turnip_exp_conditional_rendering", Category::RendererAdvanced};
     SwitchableSetting<bool> turnip_exp_timeline_semaphore{
         linkage, false, "turnip_exp_timeline_semaphore", Category::RendererAdvanced};
+    // Turnip Duo v7.6+ "texfast" (no anisotropy, nearest mip, +LOD bias). The driver reads
+    // TU_Z_TEXFAST once per process, so this is global only and applies after an app restart.
+    // true = driver default (on); false exports TU_Z_TEXFAST=0 at app start.
+    Setting<bool> turnip_texfast{linkage, true, "turnip_texfast", Category::RendererAdvanced};
 
     SwitchableSetting<bool> barrier_feedback_loops{linkage, true, "barrier_feedback_loops",
                                                    Category::RendererAdvanced};

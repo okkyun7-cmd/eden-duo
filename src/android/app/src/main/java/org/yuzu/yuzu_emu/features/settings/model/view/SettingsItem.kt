@@ -911,6 +911,13 @@ abstract class SettingsItem(
             )
             put(
                 SwitchSetting(
+                    BooleanSetting.TURNIP_TEXFAST,
+                    titleId = R.string.turnip_texfast,
+                    descriptionId = R.string.turnip_texfast_description
+                )
+            )
+            put(
+                SwitchSetting(
                     BooleanSetting.ENABLE_BUFFER_HISTORY,
                     titleId = R.string.enable_buffer_history,
                     descriptionId = R.string.enable_buffer_history_description

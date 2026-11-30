@@ -637,6 +637,8 @@
     <string name="turnip_exp_conditional_rendering">Host conditional rendering</string>
     <string name="turnip_exp_conditional_rendering_description">Turnip only. Lets the GPU skip draws the game marks as hidden, which Eden normally always draws on Turnip. Can raise performance in GPU-bound games; most effective with GPU mode Accurate. May cause missing objects.</string>
     <string name="turnip_exp_timeline_semaphore">Timeline semaphores</string>
+    <string name="turnip_texfast">Fast texture sampling (texfast)</string>
+    <string name="turnip_texfast_description">Turnip Duo v7.6 or newer. On (driver default): no anisotropic filtering, nearest mip filter and a higher LOD bias for more frames in texture-heavy scenes, with blurrier distant textures. Off sets TU_Z_TEXFAST=0 for full texture quality. Applies to all games after the app is restarted.</string>
     <string name="turnip_exp_timeline_semaphore_description">Turnip only. Waits for the GPU with timeline semaphores instead of fences and a wait thread, saving some CPU work. Takes effect on the next game launch. May hang the GPU on drivers without the KGSL fence fixes.</string>
     <string name="enable_buffer_history">Enable buffer history</string>
     <string name="enable_buffer_history_description">Enables access to previous buffer states. This option may improve rendering quality and performance consistency in some games.</string>

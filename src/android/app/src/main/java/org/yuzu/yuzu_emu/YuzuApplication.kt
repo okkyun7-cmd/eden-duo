@@ -69,6 +69,9 @@ class YuzuApplication : Application() {
 
         NativeLibrary.playTimeManagerInit()
         GpuDriverHelper.initializeDriverParameters()
+        // Eden Duo: Turnip Duo texfast switch (Graphics > Turnip experiments). Exported after the
+        // Freedreno config is applied and before any game loads the driver, which reads it once.
+        org.yuzu.yuzu_emu.duo.TurnipEnv.apply()
         NativeInput.reloadInputDevices()
         NativeLibrary.logDeviceInfo()
         PowerStateUpdater.start()
