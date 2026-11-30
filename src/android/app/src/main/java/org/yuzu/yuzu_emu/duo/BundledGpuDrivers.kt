@@ -14,7 +14,7 @@ import org.yuzu.yuzu_emu.utils.NativeConfig
 /**
  * Eden Duo: GPU driver packages shipped inside the APK (assets/gpu_drivers/, put there by the
  * CI build) are copied into the driver manager's storage on an Adreno 722 (Retroid Pocket Duo),
- * and the first one that is new to this install (standard build before "-p1") becomes the
+ * and the first one that is new to this install (the standard build before any variant) becomes the
  * active GPU driver. Choosing another
  * driver (or the system driver) afterwards sticks: a package is handled once, by file name, so
  * only a build that ships a package with a new file name selects again.
@@ -23,13 +23,17 @@ object BundledGpuDrivers {
     private const val ASSET_DIR = "gpu_drivers"
     private const val PREFS = "eden_duo_bundled_gpu_drivers"
 
+    /** A standard package name ends in its version: "Turnip-Duo-v7.7.zip", not "...-v7.7-lrz.zip". */
+    private val STANDARD_PACKAGE = Regex(".*-v[0-9][0-9.]*\\.zip", RegexOption.IGNORE_CASE)
+
     fun installOnce(context: Context) {
         try {
-            // Standard build first: a release also carries "-p1" (alternative clock boost) zips,
-            // which sort before the standard one by name but are only for A/B comparison.
+            // Standard build first: a release also carries variant zips ("-p1" clock boost,
+            // "-lrz" experimental, ...), named "<base>-v<version>-<variant>.zip", which sort before
+            // the standard "<base>-v<version>.zip" by name but are only for A/B comparison.
             val bundled = context.assets.list(ASSET_DIR)
                 ?.filter { it.endsWith(".zip", ignoreCase = true) }
-                ?.sortedWith(compareBy({ it.contains("-p1", ignoreCase = true) }, { it }))
+                ?.sortedWith(compareBy({ !STANDARD_PACKAGE.matches(it) }, { it }))
                 .orEmpty()
             if (bundled.isEmpty()) {
                 return
