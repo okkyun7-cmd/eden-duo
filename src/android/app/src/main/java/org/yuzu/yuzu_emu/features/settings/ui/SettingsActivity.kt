@@ -178,6 +178,8 @@ class SettingsActivity : AppCompatActivity() {
             if (!settingsFile.delete()) {
                 throw IOException("Failed to delete $settingsFile")
             }
+            // Eden Duo: the config's single backup goes too, so the reset cannot be undone by it.
+            java.io.File(settingsFile.path + ".bak").delete()
             NativeConfig.initializeGlobalConfig()
             // Eden Duo: Swap Screens and the No Companion app live outside the .ini.
             SecondScreenPerGame.clearGlobal(applicationContext)

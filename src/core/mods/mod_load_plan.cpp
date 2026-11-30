@@ -370,7 +370,7 @@ std::optional<SelectedLoadPlanPackage> SelectLoadPlanPackage(System& system, u64
     auto subdirs = root->GetSubdirectories();
     std::ranges::sort(subdirs,
                       [](const auto& a, const auto& b) { return a->GetName() < b->GetName(); });
-    const auto& disabled = Settings::values.disabled_addons[title_id];
+    const auto disabled = Settings::GetDisabledAddons(title_id);
 
     for (const auto& subdir : subdirs) {
         if (std::ranges::find(disabled, subdir->GetName()) != disabled.end()) {

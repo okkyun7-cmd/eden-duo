@@ -187,9 +187,9 @@ VirtualDir PatchManager::GetModificationLoadRoot(bool sdmc) const {
 }
 
 std::vector<std::string> PatchManager::GetDisabledAddons() const {
-    auto disabled = Settings::values.disabled_addons[title_id];
+    auto disabled = Settings::GetDisabledAddons(title_id);
     if (parent_title_id) {
-        const auto& shared = Settings::values.disabled_addons[*parent_title_id];
+        const auto shared = Settings::GetDisabledAddons(*parent_title_id);
         disabled.insert(disabled.end(), shared.begin(), shared.end());
     }
     return disabled;
@@ -735,7 +735,7 @@ std::vector<Patch> PatchManager::GetPatches(VirtualFile update_raw) const {
     }
 
     std::vector<Patch> out;
-    const auto& disabled = Settings::values.disabled_addons[title_id];
+    const auto disabled = Settings::GetDisabledAddons(title_id);
 
     // Game Updates
     const auto update_tid = GetUpdateTitleID(title_id);

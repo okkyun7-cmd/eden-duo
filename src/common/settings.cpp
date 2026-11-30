@@ -17,6 +17,7 @@
 #include <string_view>
 #include <type_traits>
 #include <deque>
+#include <mutex>
 #include <format>
 
 #include "common/settings_enums.h"
@@ -149,6 +150,26 @@ bool GetDebugKnobAt(u8 i) {
 
 void UpdateGPUAccuracy() {
     values.current_gpu_accuracy = values.gpu_accuracy.GetValue();
+}
+
+namespace {
+std::mutex disabled_addons_mutex;
+} // namespace
+
+std::vector<std::string> GetDisabledAddons(u64 title_id) {
+    std::scoped_lock lock{disabled_addons_mutex};
+    const auto it = values.disabled_addons.find(title_id);
+    return it == values.disabled_addons.end() ? std::vector<std::string>{} : it->second;
+}
+
+void SetDisabledAddons(u64 title_id, std::vector<std::string> addons) {
+    std::scoped_lock lock{disabled_addons_mutex};
+    values.disabled_addons.insert_or_assign(title_id, std::move(addons));
+}
+
+std::map<u64, std::vector<std::string>> GetAllDisabledAddons() {
+    std::scoped_lock lock{disabled_addons_mutex};
+    return values.disabled_addons;
 }
 
 bool IsGPULevelHigh() {

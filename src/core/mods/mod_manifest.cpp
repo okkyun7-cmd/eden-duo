@@ -2616,7 +2616,7 @@ std::optional<Manifest> ModRuntime::Discover(System& system, u64 title_id,
         LOG_INFO(Core, "DSMod: no mod load root for title {:016X}", title_id);
         return std::nullopt;
     }
-    const auto& disabled = Settings::values.disabled_addons[title_id];
+    const auto disabled = Settings::GetDisabledAddons(title_id);
 
     auto build_id_full = Common::HexToString(build_id, true);
     while (build_id_full.size() > 16 && build_id_full.back() == '0') {

@@ -142,10 +142,8 @@ FileSys::VirtualDir BuildBase(Core::System& system, u64 program_id) {
 FileSys::VirtualDir BuildAoc(Core::System& system, u64 program_id) {
     const auto started = std::chrono::steady_clock::now();
     const u64 base_title = FileSys::GetBaseTitleID(program_id);
-    const auto disabled = Settings::values.disabled_addons.find(base_title);
-    if (disabled != Settings::values.disabled_addons.end() &&
-        std::find(disabled->second.begin(), disabled->second.end(), "DLC") !=
-            disabled->second.end()) {
+    const auto disabled = Settings::GetDisabledAddons(base_title);
+    if (std::find(disabled.begin(), disabled.end(), "DLC") != disabled.end()) {
         LOG_INFO(Core, "DSMod: aoc romfs of {:016X} unavailable (DLC disabled)", program_id);
         return nullptr;
     }

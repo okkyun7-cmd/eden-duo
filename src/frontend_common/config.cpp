@@ -6,6 +6,13 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdint>
+#include <cstdio>
+#include <filesystem>
+#include <system_error>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 #include "common/fs/fs.h"
 #include "common/fs/path_util.h"
 #include "common/logging.h"
@@ -26,6 +33,23 @@ namespace FS = Common::FS;
 
 Config::Config(const ConfigType config_type)
     : type(config_type), global{config_type == ConfigType::GlobalConfig} {}
+
+namespace {
+#ifndef _WIN32
+// Eden Duo: the global config keeps exactly one backup, "<config>.bak": a copy of the last
+// good file, replaced on every save. Per-game configs and input profiles get the same safe
+// (write-then-rename) save but no backup.
+std::string BackupPathOf(const std::string& config_loc) {
+    return config_loc + ".bak";
+}
+
+std::uintmax_t FileSizeOrZero(const std::string& path) {
+    std::error_code ec;
+    const auto size = std::filesystem::file_size(path, ec);
+    return ec ? 0 : size;
+}
+#endif
+} // namespace
 
 void Config::Initialize(const std::string& config_name) {
     const std::filesystem::path fs_config_loc = FS::GetEdenPath(FS::EdenPath::ConfigDir);
@@ -75,12 +99,8 @@ void Config::WriteToIni() const {
         break;
     }
     LOG_INFO(Config, "Writing {} configuration to: {}", config_type, config_loc);
-    FILE* fp = nullptr;
 #ifdef _WIN32
-    fp = _wfopen(Common::UTF8ToUTF16W(config_loc).data(), L"wb");
-#else
-    fp = fopen(config_loc.c_str(), "wb");
-#endif
+    FILE* fp = _wfopen(Common::UTF8ToUTF16W(config_loc).data(), L"wb");
 
     if (fp == nullptr) {
         LOG_ERROR(Frontend, "Config file could not be saved!");
@@ -93,6 +113,42 @@ void Config::WriteToIni() const {
         LOG_ERROR(Frontend, "Config file could not be saved!");
     }
     fclose(fp);
+#else
+    // Eden Duo: never truncate the live file. Write a temporary file, flush it to storage and
+    // only then rename it over the config, so a crash or kill mid-save leaves the previous
+    // config intact instead of an empty one (which would reset every setting and game folder).
+    const std::string tmp_loc = config_loc + ".tmp";
+    FILE* fp = fopen(tmp_loc.c_str(), "wb");
+    if (fp == nullptr) {
+        LOG_ERROR(Frontend, "Config file could not be saved!");
+        return;
+    }
+
+    CSimpleIniA::FileWriter writer(fp);
+    bool ok = config->Save(writer, false) >= 0;
+    ok = fflush(fp) == 0 && ok;
+    ok = fsync(fileno(fp)) == 0 && ok;
+    ok = fclose(fp) == 0 && ok;
+    if (!ok) {
+        LOG_ERROR(Frontend, "Config file could not be saved!");
+        std::remove(tmp_loc.c_str());
+        return;
+    }
+
+    if (type == ConfigType::GlobalConfig && FileSizeOrZero(config_loc) > 0) {
+        std::error_code ec;
+        std::filesystem::copy_file(config_loc, BackupPathOf(config_loc),
+                                   std::filesystem::copy_options::overwrite_existing, ec);
+        if (ec) {
+            LOG_WARNING(Frontend, "Config backup could not be written: {}", ec.message());
+        }
+    }
+
+    if (std::rename(tmp_loc.c_str(), config_loc.c_str()) != 0) {
+        LOG_ERROR(Frontend, "Config file could not be saved!");
+        std::remove(tmp_loc.c_str());
+    }
+#endif
 }
 
 void Config::SetUpIni() {
@@ -107,6 +163,36 @@ void Config::SetUpIni() {
         fp = _wfopen(Common::UTF8ToUTF16W(config_loc).data(), L"wb, ccs=UTF-8");
     }
 #else
+    // Eden Duo: a global config that exists but is empty or unreadable was cut off by an
+    // interrupted save (older builds truncated the file first). Bring back the backup. A missing
+    // file is left alone: that is a first start or "Reset all settings", which deletes it.
+    if (type == ConfigType::GlobalConfig) {
+        std::error_code ec;
+        const bool exists = std::filesystem::exists(config_loc, ec);
+        bool damaged = exists && FileSizeOrZero(config_loc) == 0;
+        if (exists && !damaged) {
+            CSimpleIniA probe;
+            probe.SetUnicode(true);
+            CSimpleIniA::TNamesDepend sections;
+            if (probe.LoadFile(config_loc.c_str()) < 0) {
+                damaged = true;
+            } else {
+                probe.GetAllSections(sections);
+                damaged = sections.empty();
+            }
+        }
+        const std::string backup = BackupPathOf(config_loc);
+        if (damaged && FileSizeOrZero(backup) > 0) {
+            std::filesystem::copy_file(backup, config_loc,
+                                       std::filesystem::copy_options::overwrite_existing, ec);
+            if (ec) {
+                LOG_ERROR(Frontend, "Config backup could not be restored: {}", ec.message());
+            } else {
+                LOG_WARNING(Frontend, "Config file was damaged; restored it from {}", backup);
+            }
+        }
+    }
+
     fp = fopen(config_loc.c_str(), "rb");
     if (fp == nullptr) {
         fp = fopen(config_loc.c_str(), "wb");
@@ -337,7 +423,7 @@ void Config::ReadDisabledAddOnValues() {
             out.push_back(ReadStringSetting(std::string("d"), std::string("")));
         }
         EndArray(); // d
-        Settings::values.disabled_addons.insert_or_assign(title_id, out);
+        Settings::SetDisabledAddons(title_id, std::move(out));
     }
     EndArray(); // Base disabled addons array - Has no base key
 
@@ -633,7 +719,8 @@ void Config::SaveDisabledAddOnValues() {
 
     int i = 0;
     BeginArray(std::string(""));
-    for (const auto& elem : Settings::values.disabled_addons) {
+    const auto all_disabled = Settings::GetAllDisabledAddons();
+    for (const auto& elem : all_disabled) {
         SetArrayIndex(i);
         WriteIntegerSetting(std::string("title_id"), elem.first, std::make_optional(u64(0)));
         BeginArray(std::string("disabled"));

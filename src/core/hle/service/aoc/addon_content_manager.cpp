@@ -98,7 +98,7 @@ Result IAddOnContentManager::CountAddOnContent(Out<u32> out_count, ClientProcess
 
     const auto current = GetCallerBaseTitleID(system, process_id);
 
-    const auto& disabled = Settings::values.disabled_addons[current];
+    const auto disabled = Settings::GetDisabledAddons(current);
     if (std::find(disabled.begin(), disabled.end(), "DLC") != disabled.end()) {
         *out_count = 0;
         R_SUCCEED();
@@ -120,7 +120,7 @@ Result IAddOnContentManager::ListAddOnContent(Out<u32> out_count,
     const auto current = GetCallerBaseTitleID(system, process_id);
 
     std::vector<u32> out;
-    const auto& disabled = Settings::values.disabled_addons[current];
+    const auto disabled = Settings::GetDisabledAddons(current);
     if (std::find(disabled.begin(), disabled.end(), "DLC") == disabled.end()) {
         for (u64 content_id : add_on_content) {
             if (FileSys::GetBaseTitleID(content_id) != current) {

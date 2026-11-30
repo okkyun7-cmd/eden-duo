@@ -1036,6 +1036,13 @@ bool GetDebugKnobAt(u8 i);
 void UpdateGPUAccuracy();
 bool IsGPULevelHigh();
 
+// Eden Duo: values.disabled_addons is read by the core (patch manager, AOC, companion manifests)
+// on worker threads while the frontend rewrites it (add-on install/toggle). Go through these,
+// which hold one lock and hand out copies, instead of touching the map directly.
+std::vector<std::string> GetDisabledAddons(u64 title_id);
+void SetDisabledAddons(u64 title_id, std::vector<std::string> addons);
+std::map<u64, std::vector<std::string>> GetAllDisabledAddons();
+
 bool IsDMALevelDefault();
 bool IsDMALevelSafe();
 
