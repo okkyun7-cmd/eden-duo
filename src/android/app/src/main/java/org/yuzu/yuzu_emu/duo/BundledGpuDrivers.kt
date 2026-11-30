@@ -14,7 +14,8 @@ import org.yuzu.yuzu_emu.utils.NativeConfig
 /**
  * Eden Duo: GPU driver packages shipped inside the APK (assets/gpu_drivers/, put there by the
  * CI build) are copied into the driver manager's storage on an Adreno 722 (Retroid Pocket Duo),
- * and the first one that is new to this install becomes the active GPU driver. Choosing another
+ * and the first one that is new to this install (standard build before "-p1") becomes the
+ * active GPU driver. Choosing another
  * driver (or the system driver) afterwards sticks: a package is handled once, by file name, so
  * only a build that ships a package with a new file name selects again.
  */
@@ -24,8 +25,11 @@ object BundledGpuDrivers {
 
     fun installOnce(context: Context) {
         try {
+            // Standard build first: a release also carries "-p1" (alternative clock boost) zips,
+            // which sort before the standard one by name but are only for A/B comparison.
             val bundled = context.assets.list(ASSET_DIR)
                 ?.filter { it.endsWith(".zip", ignoreCase = true) }
+                ?.sortedWith(compareBy({ it.contains("-p1", ignoreCase = true) }, { it }))
                 .orEmpty()
             if (bundled.isEmpty()) {
                 return

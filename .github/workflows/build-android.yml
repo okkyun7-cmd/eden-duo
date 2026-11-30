@@ -42,18 +42,18 @@ jobs:
           yes | "$SM" --licenses > /dev/null || true
           "$SM" --install "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370" "cmake;3.31.6"
 
-      # Eden Duo: bundle the Retroid Pocket Duo (Adreno 722) Turnip driver. The app copies it into
-      # the GPU driver manager list on first start on an Adreno 722; it is not activated.
-      - name: Bundle Turnip Duo driver (sherft2607/turnip-adreno722-duo)
+      # Eden Duo: bundle the Retroid Pocket Duo (Adreno 722) Turnip driver from this fork's own
+      # driver repository (latest release). On first start on an Adreno 722 the app copies the
+      # packages into the GPU driver manager and selects the standard (non -p1) one.
+      - name: Bundle Turnip Duo driver (okkyun7-cmd/turnip-adreno722-duo, latest)
         env:
           GH_TOKEN: ${{ github.token }}
-          DRIVER_REPO: sherft2607/turnip-adreno722-duo
-          DRIVER_TAG: "5.1"
+          DRIVER_REPO: okkyun7-cmd/turnip-adreno722-duo
         run: |
           set -euo pipefail
           out=src/android/app/src/main/assets/gpu_drivers
           mkdir -p "$out" /tmp/drv
-          gh api "repos/$DRIVER_REPO/releases/tags/$DRIVER_TAG" > /tmp/drv/release.json
+          gh api "repos/$DRIVER_REPO/releases/latest" > /tmp/drv/release.json
           python3 - "$out" <<'PY'
           import json, os, subprocess, sys, zipfile
           out = sys.argv[1]

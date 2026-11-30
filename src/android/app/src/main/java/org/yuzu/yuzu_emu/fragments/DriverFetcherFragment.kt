@@ -66,6 +66,8 @@ class DriverFetcherFragment : Fragment() {
     )
 
     private val repoList: List<DriverRepo> = listOf(
+        // Eden Duo (okkyun7-cmd fork): Retroid Pocket Duo (Adreno 722) Turnip, listed first.
+        DriverRepo("Turnip Duo (Adreno 722)", "okkyun7-cmd/turnip-adreno722-duo", -1),
         DriverRepo("Mr. Purple Turnip", "MrPurple666/purple-turnip", 0),
         DriverRepo("GameHub Adreno 8xx", "crueter/GameHub-8Elite-Drivers", 1),
         DriverRepo("KIMCHI Turnip", "K11MCH1/AdrenoToolsDrivers", 2, true, SortMode.PublishTime),
@@ -87,7 +89,9 @@ class DriverFetcherFragment : Fragment() {
         IntRange(600, 639) to "Mr. Purple EOL-24.3.4",
         IntRange(640, 699) to "Mr. Purple T19",
         IntRange(700, 710) to "Mr. Purple T29",
-        IntRange(711, 899) to "Mr. Purple T30",
+        IntRange(711, 721) to "Mr. Purple T30",
+        IntRange(722, 722) to "Turnip Duo (Adreno 722)",
+        IntRange(723, 899) to "Mr. Purple T30",
         IntRange(900, Int.MAX_VALUE) to "Unsupported"
     )
 
