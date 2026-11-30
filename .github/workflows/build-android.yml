@@ -42,17 +42,19 @@ jobs:
           yes | "$SM" --licenses > /dev/null || true
           "$SM" --install "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370" "cmake;3.31.6"
 
-      # Eden Duo: bundle fixed Turnip builds for the Retroid Pocket Duo (Adreno 722). On first
-      # start on an Adreno 722 the app copies them into the GPU driver manager and selects the
-      # one named in gpu_drivers/default.txt; the others are only listed.
+      # Eden Duo: bundle the latest Turnip builds for the Retroid Pocket Duo (Adreno 722). On
+      # first start on an Adreno 722 the app copies them into the GPU driver manager and selects
+      # the one named in gpu_drivers/default.txt; the others are only listed.
       - name: Bundle Turnip drivers
         env:
           GH_TOKEN: ${{ github.token }}
-          # repo | release tag | asset name regex (full match) | default (yes/no)
+          # repo | release tag ("latest" = newest release) | asset name regex (full match;
+          # the standard package, not -p1/-lrz variants) | default (yes/no) | file name prefix
+          # (keeps two repos' "Turnip-Duo-vX.zip" from colliding)
           DRIVERS: |
-            sherft2607/turnip-adreno722-duo|5.1|Turnip-Duo-v5\.1\.zip|no
-            faux123/turnip-faux123-driver|v1.2.10|.*\.zip|no
-            okkyun7-cmd/turnip-adreno722-duo|7.8|Turnip-Duo-v7\.8\.zip|yes
+            sherft2607/turnip-adreno722-duo|latest|Turnip-Duo-v[0-9.]+\.zip|no|sherft2607-
+            faux123/turnip-faux123-driver|latest|.*\.zip|no|
+            okkyun7-cmd/turnip-adreno722-duo|latest|Turnip-Duo-v[0-9.]+\.zip|yes|
         run: |
           set -euo pipefail
           out=src/android/app/src/main/assets/gpu_drivers
@@ -68,10 +70,12 @@ jobs:
 
           default = None
           for line in os.environ["DRIVERS"].strip().splitlines():
-              repo, tag, pattern, is_default = [f.strip() for f in line.split("|")]
+              repo, tag, pattern, is_default, prefix = [f.strip() for f in line.split("|")]
+              endpoint = "latest" if tag == "latest" else f"tags/{tag}"
               rel = json.loads(subprocess.run(
-                  ["gh", "api", f"repos/{repo}/releases/tags/{tag}"],
+                  ["gh", "api", f"repos/{repo}/releases/{endpoint}"],
                   check=True, capture_output=True, text=True).stdout)
+              tag = rel["tag_name"]
               names = [a["name"] for a in rel["assets"]]
               print(f"{repo} {tag}: assets {names}")
               picked = None
@@ -87,10 +91,11 @@ jobs:
                   print(f"  {a['name']}: no meta.json, not a driver package")
               if picked is None:
                   sys.exit(f"{repo} {tag}: no driver package matching {pattern}")
-              os.replace(picked[1], os.path.join(out, picked[0]))
-              print(f"bundled {picked[0]}" + (" (default)" if is_default == "yes" else ""))
+              name = prefix + picked[0]
+              os.replace(picked[1], os.path.join(out, name))
+              print(f"bundled {name} ({repo} {tag})" + (" (default)" if is_default == "yes" else ""))
               if is_default == "yes":
-                  default = picked[0]
+                  default = name
           if default:
               with open(os.path.join(out, "default.txt"), "w") as f:
                   f.write(default + "\n")
