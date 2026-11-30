@@ -664,6 +664,16 @@ struct Values {
                                                   "use_reactive_flushing",
                                                   Category::RendererAdvanced};
 
+    // Eden Duo (Retroid Pocket Duo fork): experiments that lift Eden's Turnip workarounds, for
+    // drivers that carry the matching Mesa fixes (Turnip Duo v7.3+). Off by default; they only
+    // change behaviour on the Turnip driver and can be set per game.
+    SwitchableSetting<bool> turnip_exp_query_sync{linkage, false, "turnip_exp_query_sync",
+                                                  Category::RendererAdvanced};
+    SwitchableSetting<bool> turnip_exp_conditional_rendering{
+        linkage, false, "turnip_exp_conditional_rendering", Category::RendererAdvanced};
+    SwitchableSetting<bool> turnip_exp_timeline_semaphore{
+        linkage, false, "turnip_exp_timeline_semaphore", Category::RendererAdvanced};
+
     SwitchableSetting<bool> barrier_feedback_loops{linkage, true, "barrier_feedback_loops",
                                                    Category::RendererAdvanced};
 

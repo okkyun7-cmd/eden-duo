@@ -986,7 +986,10 @@ bool Device::ShouldBoostClocks() const {
 }
 
 bool Device::HasTimelineSemaphore() const {
-    if (GetDriverID() == VK_DRIVER_ID_MESA_TURNIP) {
+    // Eden Duo: Turnip can opt back in (turnip_exp_timeline_semaphore); read when the renderer is
+    // created, so it takes effect on the next game launch.
+    if (GetDriverID() == VK_DRIVER_ID_MESA_TURNIP &&
+        !Settings::values.turnip_exp_timeline_semaphore.GetValue()) {
         return false;
     }
     return features.timeline_semaphore.timelineSemaphore;

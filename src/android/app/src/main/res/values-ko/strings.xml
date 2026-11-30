@@ -363,6 +363,13 @@
     <string name="renderer_force_max_clock_description">GPU가 가능한 최대 클럭으로 실행되도록 강제합니다 (열 제약 조건은 여전히 적용됩니다).</string>
     <string name="renderer_reactive_flushing">반응형 플러싱 사용</string>
     <string name="renderer_reactive_flushing_description">일부 게임에서 성능 저하를 감수하고 렌더링 정확도를 향상합니다.</string>
+    <string name="turnip_experiments">Turnip 실험 옵션</string>
+    <string name="turnip_exp_query_sync">Occlusion query 결과 동기화</string>
+    <string name="turnip_exp_query_sync_description">Turnip 전용. Eden이 Turnip에서 건너뛰는 occlusion query 결과 동기화를 켭니다. 조명 깜빡임(예: Skyrim 동굴)이 고쳐질 수 있지만 성능이 조금 떨어질 수 있습니다. occlusion query 수정이 들어간 드라이버(Turnip Duo v7.3 이상)가 필요합니다.</string>
+    <string name="turnip_exp_conditional_rendering">호스트 조건부 렌더링</string>
+    <string name="turnip_exp_conditional_rendering_description">Turnip 전용. 게임이 가려졌다고 표시한 물체를 GPU가 그리지 않고 건너뛰게 합니다. GPU 병목인 게임에서 성능이 오를 수 있고, GPU 모드가 Accurate일 때 효과가 가장 큽니다. 물체가 사라져 보일 수 있습니다.</string>
+    <string name="turnip_exp_timeline_semaphore">타임라인 세마포어</string>
+    <string name="turnip_exp_timeline_semaphore_description">Turnip 전용. 펜스와 대기 스레드 대신 타임라인 세마포어로 GPU 완료를 기다려 CPU 부담을 조금 줄입니다. 다음 게임 실행부터 적용됩니다. KGSL 펜스 수정이 없는 드라이버에서는 GPU가 멈출 수 있습니다.</string>
     <string name="skip_cpu_inner_invalidation">CPU 내부 무효화 건너뛰기</string>
     <string name="skip_cpu_inner_invalidation_description">메모리 업데이트 시 일부 CPU 측 캐시 무효화를 건너뛰어 CPU 사용량을 줄이고 성능을 향상시킵니다. 일부 게임에서 오류 또는 충돌을 일으킬 수 있습니다.</string>
     <string name="renderer_asynchronous_shaders">비동기 셰이더 사용</string>

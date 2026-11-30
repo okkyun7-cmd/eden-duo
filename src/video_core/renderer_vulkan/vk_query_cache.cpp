@@ -236,8 +236,12 @@ public:
         }
         PauseCounter();
         const auto driver_id = device.GetDriverID();
+        // Eden Duo: Turnip can opt back in (turnip_exp_query_sync) when its occlusion query
+        // fixes are present.
+        const bool skip_turnip = driver_id == VK_DRIVER_ID_MESA_TURNIP &&
+                                 !Settings::values.turnip_exp_query_sync.GetValue();
         if (driver_id == VK_DRIVER_ID_QUALCOMM_PROPRIETARY ||
-            driver_id == VK_DRIVER_ID_ARM_PROPRIETARY || driver_id == VK_DRIVER_ID_MESA_TURNIP) {
+            driver_id == VK_DRIVER_ID_ARM_PROPRIETARY || skip_turnip) {
             pending_sync.clear();
             sync_values_stash.clear();
             return;
@@ -1519,7 +1523,11 @@ bool QueryCacheRuntime::HostConditionalRenderingCompareValues(VideoCommon::Looku
     auto driver_id = impl->device.GetDriverID();
     const bool is_gpu_high = Settings::IsGPULevelHigh();
 
-    if ((!is_gpu_high && driver_id == VK_DRIVER_ID_INTEL_PROPRIETARY_WINDOWS) || driver_id == VK_DRIVER_ID_QUALCOMM_PROPRIETARY || driver_id == VK_DRIVER_ID_ARM_PROPRIETARY || driver_id == VK_DRIVER_ID_MESA_TURNIP) {
+    // Eden Duo: Turnip can opt back in to host conditional rendering
+    // (turnip_exp_conditional_rendering).
+    const bool turnip_no_cr = driver_id == VK_DRIVER_ID_MESA_TURNIP &&
+                              !Settings::values.turnip_exp_conditional_rendering.GetValue();
+    if ((!is_gpu_high && driver_id == VK_DRIVER_ID_INTEL_PROPRIETARY_WINDOWS) || driver_id == VK_DRIVER_ID_QUALCOMM_PROPRIETARY || driver_id == VK_DRIVER_ID_ARM_PROPRIETARY || turnip_no_cr) {
         EndHostConditionalRendering();
         return true;
     }

@@ -569,6 +569,12 @@ class SettingsFragmentPresenter(
             add(BooleanSetting.RENDERER_VERTEX_INPUT_DYNAMIC_STATE.key)
             add(IntSetting.RENDERER_SAMPLE_SHADING.key)
 
+            add(HeaderSetting(R.string.turnip_experiments))
+
+            add(BooleanSetting.TURNIP_EXP_QUERY_SYNC.key)
+            add(BooleanSetting.TURNIP_EXP_CONDITIONAL_RENDERING.key)
+            add(BooleanSetting.TURNIP_EXP_TIMELINE_SEMAPHORE.key)
+
             add(HeaderSetting(R.string.display))
 
             add(IntSetting.RENDERER_SCREEN_LAYOUT.key)

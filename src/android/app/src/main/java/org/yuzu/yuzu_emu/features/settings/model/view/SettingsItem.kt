@@ -890,6 +890,27 @@ abstract class SettingsItem(
             )
             put(
                 SwitchSetting(
+                    BooleanSetting.TURNIP_EXP_QUERY_SYNC,
+                    titleId = R.string.turnip_exp_query_sync,
+                    descriptionId = R.string.turnip_exp_query_sync_description
+                )
+            )
+            put(
+                SwitchSetting(
+                    BooleanSetting.TURNIP_EXP_CONDITIONAL_RENDERING,
+                    titleId = R.string.turnip_exp_conditional_rendering,
+                    descriptionId = R.string.turnip_exp_conditional_rendering_description
+                )
+            )
+            put(
+                SwitchSetting(
+                    BooleanSetting.TURNIP_EXP_TIMELINE_SEMAPHORE,
+                    titleId = R.string.turnip_exp_timeline_semaphore,
+                    descriptionId = R.string.turnip_exp_timeline_semaphore_description
+                )
+            )
+            put(
+                SwitchSetting(
                     BooleanSetting.ENABLE_BUFFER_HISTORY,
                     titleId = R.string.enable_buffer_history,
                     descriptionId = R.string.enable_buffer_history_description

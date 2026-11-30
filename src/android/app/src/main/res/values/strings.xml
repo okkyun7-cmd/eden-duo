@@ -631,6 +631,13 @@
     <string name="renderer_asynchronous_gpu_emulation_description">This hack can increase performance by running GPU emulation asynchronously at the cost of graphical issues and increased crash rates by timing-related operations.</string>
     <string name="renderer_reactive_flushing">Use reactive flushing</string>
     <string name="renderer_reactive_flushing_description">Improves rendering accuracy in some games at the cost of performance.</string>
+    <string name="turnip_experiments">Turnip experiments</string>
+    <string name="turnip_exp_query_sync">Sync occlusion query results</string>
+    <string name="turnip_exp_query_sync_description">Turnip only. Syncs occlusion query results before the game reads them, which Eden normally skips on Turnip. May fix flickering lights (e.g. Skyrim caves) at a small performance cost. Needs a driver with the occlusion query fixes (Turnip Duo v7.3 or newer).</string>
+    <string name="turnip_exp_conditional_rendering">Host conditional rendering</string>
+    <string name="turnip_exp_conditional_rendering_description">Turnip only. Lets the GPU skip draws the game marks as hidden, which Eden normally always draws on Turnip. Can raise performance in GPU-bound games; most effective with GPU mode Accurate. May cause missing objects.</string>
+    <string name="turnip_exp_timeline_semaphore">Timeline semaphores</string>
+    <string name="turnip_exp_timeline_semaphore_description">Turnip only. Waits for the GPU with timeline semaphores instead of fences and a wait thread, saving some CPU work. Takes effect on the next game launch. May hang the GPU on drivers without the KGSL fence fixes.</string>
     <string name="enable_buffer_history">Enable buffer history</string>
     <string name="enable_buffer_history_description">Enables access to previous buffer states. This option may improve rendering quality and performance consistency in some games.</string>
     <string name="use_optimized_vertex_buffers">Optimized Vertex Buffers</string>
