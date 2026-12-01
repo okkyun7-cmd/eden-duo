@@ -673,6 +673,11 @@ struct Values {
         linkage, false, "turnip_exp_conditional_rendering", Category::RendererAdvanced};
     SwitchableSetting<bool> turnip_exp_timeline_semaphore{
         linkage, false, "turnip_exp_timeline_semaphore", Category::RendererAdvanced};
+    // Places the "GPU" command thread like the other hot emulation threads: it joins the ADPF
+    // render session, or is pinned to the performance cores where ADPF is unavailable.
+    // Driver independent; read when the GPU thread starts (game launch).
+    SwitchableSetting<bool> exp_gpu_thread_performance_cores{
+        linkage, false, "exp_gpu_thread_performance_cores", Category::RendererAdvanced};
     // Turnip Duo v7.6+ "texfast" (no anisotropy, nearest mip, +LOD bias). The driver reads
     // TU_Z_TEXFAST once per process, so this is global only and applies after an app restart.
     // true = driver default (on); false exports TU_Z_TEXFAST=0 at app start.

@@ -31,6 +31,7 @@ enum class BooleanSetting(override val key: String) : AbstractBooleanSetting {
     TURNIP_EXP_QUERY_SYNC("turnip_exp_query_sync"),
     TURNIP_EXP_CONDITIONAL_RENDERING("turnip_exp_conditional_rendering"),
     TURNIP_EXP_TIMELINE_SEMAPHORE("turnip_exp_timeline_semaphore"),
+    EXP_GPU_THREAD_PERFORMANCE_CORES("exp_gpu_thread_performance_cores"),
     TURNIP_TEXFAST("turnip_texfast"),
     ENABLE_BUFFER_HISTORY("enable_buffer_history"),
     USE_OPTIMIZED_VERTEX_BUFFERS("use_optimized_vertex_buffers"),

@@ -640,6 +640,8 @@
     <string name="turnip_texfast">Fast texture sampling (texfast)</string>
     <string name="turnip_texfast_description">Turnip Duo v7.6 or newer. On (driver default): no anisotropic filtering, nearest mip filter and a higher LOD bias for more frames in texture-heavy scenes, with blurrier distant textures. Off sets TU_Z_TEXFAST=0 for full texture quality. Applies to all games after the app is restarted.</string>
     <string name="turnip_exp_timeline_semaphore_description">Turnip only. Waits for the GPU with timeline semaphores instead of fences and a wait thread, saving some CPU work. Takes effect on the next game launch. May hang the GPU on drivers without the KGSL fence fixes.</string>
+    <string name="exp_gpu_thread_performance_cores">GPU thread on performance cores</string>
+    <string name="exp_gpu_thread_performance_cores_description">Any driver. Adds the GPU command thread to the ADPF performance boost like the other hot emulation threads, or pins it to the performance cores where ADPF is unavailable. May reduce frame drops in heavy CPU-bound scenes, but without ADPF the extra load on the performance cores can make things slower. Takes effect on the next game launch.</string>
     <string name="enable_buffer_history">Enable buffer history</string>
     <string name="enable_buffer_history_description">Enables access to previous buffer states. This option may improve rendering quality and performance consistency in some games.</string>
     <string name="use_optimized_vertex_buffers">Optimized Vertex Buffers</string>

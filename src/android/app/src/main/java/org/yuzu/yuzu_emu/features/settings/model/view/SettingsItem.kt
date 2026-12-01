@@ -911,6 +911,13 @@ abstract class SettingsItem(
             )
             put(
                 SwitchSetting(
+                    BooleanSetting.EXP_GPU_THREAD_PERFORMANCE_CORES,
+                    titleId = R.string.exp_gpu_thread_performance_cores,
+                    descriptionId = R.string.exp_gpu_thread_performance_cores_description
+                )
+            )
+            put(
+                SwitchSetting(
                     BooleanSetting.TURNIP_TEXFAST,
                     titleId = R.string.turnip_texfast,
                     descriptionId = R.string.turnip_texfast_description

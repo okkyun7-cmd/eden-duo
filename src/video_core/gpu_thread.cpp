@@ -30,6 +30,9 @@ void ThreadManager::StartThread(VideoCore::RendererBase& renderer, Core::Fronten
     thread = std::jthread([&](std::stop_token stop_token) {
         Common::SetCurrentThreadName("GPU");
         Common::SetCurrentThreadPriority(Common::ThreadPriority::Critical);
+        if (Settings::values.exp_gpu_thread_performance_cores.GetValue()) {
+            Common::SetCurrentThreadToPerformanceCores();
+        }
         system.RegisterHostThread();
 
         auto current_context = context.Acquire();
