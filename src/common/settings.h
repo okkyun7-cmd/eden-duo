@@ -690,6 +690,12 @@ struct Values {
     Setting<bool> turnip_mixed_rules{linkage, true, "turnip_mixed_rules",
                                      Category::RendererAdvanced};
     // turnip_batch_clears: true = driver default (on); false exports TU_Z_BATCH_CLEARS=0.
+    // turnip_vb_dedup: true = driver default (on); false exports TU_VB_DEDUP=0.
+    Setting<bool> turnip_vb_dedup{linkage, true, "turnip_vb_dedup", Category::RendererAdvanced};
+    // turnip_mutable_bgra: true = driver default (Turnip-Z mutable UBWC + BGRA swap);
+    // false exports TU_Z_MUTABLE=0 and TU_Z_BGRA_SWAP=0 together (upstream behaviour).
+    Setting<bool> turnip_mutable_bgra{linkage, true, "turnip_mutable_bgra",
+                                      Category::RendererAdvanced};
     Setting<bool> turnip_batch_clears{linkage, true, "turnip_batch_clears",
                                       Category::RendererAdvanced};
 

@@ -946,6 +946,20 @@ abstract class SettingsItem(
             )
             put(
                 SwitchSetting(
+                    BooleanSetting.TURNIP_VB_DEDUP,
+                    titleId = R.string.turnip_vb_dedup,
+                    descriptionId = R.string.turnip_vb_dedup_description
+                )
+            )
+            put(
+                SwitchSetting(
+                    BooleanSetting.TURNIP_MUTABLE_BGRA,
+                    titleId = R.string.turnip_mutable_bgra,
+                    descriptionId = R.string.turnip_mutable_bgra_description
+                )
+            )
+            put(
+                SwitchSetting(
                     BooleanSetting.ENABLE_BUFFER_HISTORY,
                     titleId = R.string.enable_buffer_history,
                     descriptionId = R.string.enable_buffer_history_description

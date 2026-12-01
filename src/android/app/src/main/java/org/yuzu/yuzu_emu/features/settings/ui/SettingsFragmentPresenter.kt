@@ -579,6 +579,8 @@ class SettingsFragmentPresenter(
             add(BooleanSetting.TURNIP_MIXED_RULES.key)
             add(BooleanSetting.TURNIP_BATCH_CLEARS.key)
             add(BooleanSetting.TURNIP_MIXED_LRZ.key)
+            add(BooleanSetting.TURNIP_VB_DEDUP.key)
+            add(BooleanSetting.TURNIP_MUTABLE_BGRA.key)
 
             add(HeaderSetting(R.string.display))
 
