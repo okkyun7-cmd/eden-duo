@@ -13,20 +13,40 @@ import org.yuzu.yuzu_emu.utils.NativeConfig
  * Turnip reads them once per process (DEBUG_GET_ONCE), so they are exported at app start and a
  * change takes effect after the app is restarted.
  *
- * Only an explicit "off" is exported. When the switch is on, nothing is touched, so a value the
- * user set in Freedreno Settings still applies.
+ * Only a value that differs from the driver default is exported. When a switch is at its default,
+ * nothing is touched, so a value the user set in Freedreno Settings still applies.
  */
 object TurnipEnv {
-    private const val TEXFAST = "TU_Z_TEXFAST"
+    /** A switch, the variable it controls, its driver default, and the value to export otherwise. */
+    private class Switch(
+        val setting: BooleanSetting,
+        val variable: String,
+        val driverDefault: Boolean,
+        val exportValue: String
+    )
+
+    private val switches = listOf(
+        // Turnip Duo v7.6+: texfast (no anisotropy, nearest mip, +LOD bias). Off -> TU_Z_TEXFAST=0.
+        Switch(BooleanSetting.TURNIP_TEXFAST, "TU_Z_TEXFAST", true, "0"),
+        // Turnip Duo -mixed: A722 GMEM/sysmem rules. Off -> TU_Z_MIXED=0 (autotune alone).
+        Switch(BooleanSetting.TURNIP_MIXED_RULES, "TU_Z_MIXED", true, "0"),
+        // Turnip Duo v7.11+ -mixed: one flush for pass-start clears. Off -> TU_Z_BATCH_CLEARS=0.
+        Switch(BooleanSetting.TURNIP_BATCH_CLEARS, "TU_Z_BATCH_CLEARS", true, "0"),
+        // Turnip Duo v7.12+ -mixed: LRZ in more sysmem passes, experimental. On -> TU_Z_MIXED_LRZ=1.
+        Switch(BooleanSetting.TURNIP_MIXED_LRZ, "TU_Z_MIXED_LRZ", false, "1")
+    )
 
     fun apply() {
-        try {
-            if (!NativeConfig.getBoolean(BooleanSetting.TURNIP_TEXFAST.key, true)) {
-                Os.setenv(TEXFAST, "0", true)
-                Log.info("[TurnipEnv] $TEXFAST=0 (texfast off)")
+        for (s in switches) {
+            try {
+                // Global-only settings: always read the global value (needsGlobal = true).
+                if (NativeConfig.getBoolean(s.setting.key, true) != s.driverDefault) {
+                    Os.setenv(s.variable, s.exportValue, true)
+                    Log.info("[TurnipEnv] ${s.variable}=${s.exportValue}")
+                }
+            } catch (e: Exception) {
+                Log.warning("[TurnipEnv] could not set ${s.variable}: ${e.message}")
             }
-        } catch (e: Exception) {
-            Log.warning("[TurnipEnv] could not set $TEXFAST: ${e.message}")
         }
     }
 }

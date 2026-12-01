@@ -682,6 +682,16 @@ struct Values {
     // TU_Z_TEXFAST once per process, so this is global only and applies after an app restart.
     // true = driver default (on); false exports TU_Z_TEXFAST=0 at app start.
     Setting<bool> turnip_texfast{linkage, true, "turnip_texfast", Category::RendererAdvanced};
+    // Turnip Duo v7.12+ "-mixed" build switches, exported as environment variables at app start
+    // (the driver reads them once per process), so global only and applied after an app restart.
+    // turnip_mixed_lrz: false = driver default (off); true exports TU_Z_MIXED_LRZ=1.
+    Setting<bool> turnip_mixed_lrz{linkage, false, "turnip_mixed_lrz", Category::RendererAdvanced};
+    // turnip_mixed_rules: true = driver default (A722 GMEM/sysmem rules on); false exports TU_Z_MIXED=0.
+    Setting<bool> turnip_mixed_rules{linkage, true, "turnip_mixed_rules",
+                                     Category::RendererAdvanced};
+    // turnip_batch_clears: true = driver default (on); false exports TU_Z_BATCH_CLEARS=0.
+    Setting<bool> turnip_batch_clears{linkage, true, "turnip_batch_clears",
+                                      Category::RendererAdvanced};
 
     SwitchableSetting<bool> barrier_feedback_loops{linkage, true, "barrier_feedback_loops",
                                                    Category::RendererAdvanced};

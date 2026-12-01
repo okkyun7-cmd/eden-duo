@@ -576,6 +576,9 @@ class SettingsFragmentPresenter(
             add(BooleanSetting.TURNIP_EXP_TIMELINE_SEMAPHORE.key)
             add(BooleanSetting.EXP_GPU_THREAD_PERFORMANCE_CORES.key)
             add(BooleanSetting.TURNIP_TEXFAST.key)
+            add(BooleanSetting.TURNIP_MIXED_RULES.key)
+            add(BooleanSetting.TURNIP_BATCH_CLEARS.key)
+            add(BooleanSetting.TURNIP_MIXED_LRZ.key)
 
             add(HeaderSetting(R.string.display))
 

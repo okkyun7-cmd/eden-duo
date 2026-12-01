@@ -925,6 +925,27 @@ abstract class SettingsItem(
             )
             put(
                 SwitchSetting(
+                    BooleanSetting.TURNIP_MIXED_RULES,
+                    titleId = R.string.turnip_mixed_rules,
+                    descriptionId = R.string.turnip_mixed_rules_description
+                )
+            )
+            put(
+                SwitchSetting(
+                    BooleanSetting.TURNIP_BATCH_CLEARS,
+                    titleId = R.string.turnip_batch_clears,
+                    descriptionId = R.string.turnip_batch_clears_description
+                )
+            )
+            put(
+                SwitchSetting(
+                    BooleanSetting.TURNIP_MIXED_LRZ,
+                    titleId = R.string.turnip_mixed_lrz,
+                    descriptionId = R.string.turnip_mixed_lrz_description
+                )
+            )
+            put(
+                SwitchSetting(
                     BooleanSetting.ENABLE_BUFFER_HISTORY,
                     titleId = R.string.enable_buffer_history,
                     descriptionId = R.string.enable_buffer_history_description
