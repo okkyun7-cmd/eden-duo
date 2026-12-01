@@ -372,8 +372,8 @@
     <string name="turnip_texfast">빠른 텍스처 샘플링 (texfast)</string>
     <string name="turnip_mixed_rules">A722 GMEM/메모리 선택 (-mixed)</string>
     <string name="turnip_mixed_rules_description">Turnip Duo -mixed 빌드 전용. 켜짐(드라이버 기본값): Adreno 722에서 GPU 타일 메모리의 이득이 작은 렌더 패스(타일 25개 이상, 무거운 지오메트리, 불러오는 내용 없음)는 메모리에 바로 그립니다. 끄면 TU_Z_MIXED=0을 설정해 드라이버 autotune에만 맡깁니다. 모든 게임에 적용되며 앱을 다시 시작해야 반영됩니다.</string>
-    <string name="turnip_batch_clears">패스 시작 클리어 묶기 (-mixed)</string>
-    <string name="turnip_batch_clears_description">Turnip Duo v7.11 -mixed 이상. 켜짐(드라이버 기본값): 렌더 패스 시작 시의 클리어들이 캐시 플러시와 GPU 대기를 한 번만 합니다. 끄면 TU_Z_BATCH_CLEARS=0을 설정해 이미지마다 플러시합니다. 패스에 이전 프레임이 남아 보이면 꺼 보세요. 모든 게임에 적용되며 앱을 다시 시작해야 반영됩니다.</string>
+    <string name="turnip_batch_clears">패스 시작 클리어 묶기</string>
+    <string name="turnip_batch_clears_description">Turnip Duo v7.14 이상(일반판·-mixed 모두, v7.11~v7.13은 -mixed만). 켜짐(드라이버 기본값): 렌더 패스 시작 시의 클리어들이 캐시 플러시와 GPU 대기를 한 번만 합니다. 끄면 TU_Z_BATCH_CLEARS=0을 설정해 이미지마다 플러시합니다. 패스에 이전 프레임이 남아 보이면 꺼 보세요. 모든 게임에 적용되며 앱을 다시 시작해야 반영됩니다.</string>
     <string name="turnip_mixed_lrz">더 많은 패스에서 깊이 컬링 유지 (LRZ, -mixed)</string>
     <string name="turnip_mixed_lrz_description">Turnip Duo v7.12 -mixed 이상, 실험 기능. 깊이가 정의되지 않은 채 시작하거나 패스 중간에 깊이를 지우는 패스에서도 GPU의 조기 깊이 컬링(LRZ)을 유지해, 가려진 픽셀을 그리지 않습니다. 3D 물체가 많이 겹치는 장면에서 프레임이 오를 수 있습니다. 물체가 사라질 수 있습니다. 켜면 TU_Z_MIXED_LRZ=1을 설정합니다. 모든 게임에 적용되며 앱을 다시 시작해야 반영됩니다.</string>
     <string name="turnip_texfast_description">Turnip Duo v7.6 이상. 켜짐(드라이버 기본값): 비등방성 필터를 끄고 밉맵을 nearest로, LOD bias를 높여 텍스처가 많은 장면의 프레임을 올립니다. 대신 먼 텍스처가 흐려집니다. 끄면 TU_Z_TEXFAST=0을 설정해 원래 텍스처 화질로 돌아갑니다. 모든 게임에 적용되며 앱을 다시 시작해야 반영됩니다.</string>
