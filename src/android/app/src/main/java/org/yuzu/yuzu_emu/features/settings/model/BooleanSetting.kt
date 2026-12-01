@@ -36,8 +36,6 @@ enum class BooleanSetting(override val key: String) : AbstractBooleanSetting {
     TURNIP_MIXED_LRZ("turnip_mixed_lrz"),
     TURNIP_MIXED_RULES("turnip_mixed_rules"),
     TURNIP_BATCH_CLEARS("turnip_batch_clears"),
-    TURNIP_VB_DEDUP("turnip_vb_dedup"),
-    TURNIP_MUTABLE_BGRA("turnip_mutable_bgra"),
     ENABLE_BUFFER_HISTORY("enable_buffer_history"),
     USE_OPTIMIZED_VERTEX_BUFFERS("use_optimized_vertex_buffers"),
     SYNC_MEMORY_OPERATIONS("sync_memory_operations"),

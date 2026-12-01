@@ -30,16 +30,10 @@ object TurnipEnv {
         Switch(BooleanSetting.TURNIP_TEXFAST, "TU_Z_TEXFAST", true, "0"),
         // Turnip Duo -mixed: A722 GMEM/sysmem rules. Off -> TU_Z_MIXED=0 (autotune alone).
         Switch(BooleanSetting.TURNIP_MIXED_RULES, "TU_Z_MIXED", true, "0"),
-        // Turnip Duo v7.14+ (both builds): one flush for pass-start clears. Off -> TU_Z_BATCH_CLEARS=0.
+        // Turnip Duo v7.11+ -mixed: one flush for pass-start clears. Off -> TU_Z_BATCH_CLEARS=0.
         Switch(BooleanSetting.TURNIP_BATCH_CLEARS, "TU_Z_BATCH_CLEARS", true, "0"),
         // Turnip Duo v7.12+ -mixed: LRZ in more sysmem passes, experimental. On -> TU_Z_MIXED_LRZ=1.
-        Switch(BooleanSetting.TURNIP_MIXED_LRZ, "TU_Z_MIXED_LRZ", false, "1"),
-        // Turnip Duo v7.15+: skip identical vertex-buffer binds. Off -> TU_VB_DEDUP=0.
-        Switch(BooleanSetting.TURNIP_VB_DEDUP, "TU_VB_DEDUP", true, "0"),
-        // Turnip Duo v7.7+: Turnip-Z mutable UBWC (29) and its BGRA swap (33/37) belong together,
-        // so one switch turns both off: TU_Z_MUTABLE=0 and TU_Z_BGRA_SWAP=0 (upstream behaviour).
-        Switch(BooleanSetting.TURNIP_MUTABLE_BGRA, "TU_Z_MUTABLE", true, "0"),
-        Switch(BooleanSetting.TURNIP_MUTABLE_BGRA, "TU_Z_BGRA_SWAP", true, "0")
+        Switch(BooleanSetting.TURNIP_MIXED_LRZ, "TU_Z_MIXED_LRZ", false, "1")
     )
 
     fun apply() {
