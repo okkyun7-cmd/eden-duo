@@ -110,7 +110,16 @@ class DriverManagerFragment : Fragment() {
         }
 
         binding.buttonInstall.setOnClickListener {
-            getDriver.launch(arrayOf("application/zip"))
+            // Eden Duo: some file providers record a downloaded .zip as x-zip-compressed or
+            // octet-stream, which greyed it out; the package is still checked after it is picked.
+            getDriver.launch(
+                arrayOf(
+                    "application/zip",
+                    "application/x-zip-compressed",
+                    "application/x-zip",
+                    "application/octet-stream"
+                )
+            )
         }
 
         binding.buttonFetch.setOnClickListener {
