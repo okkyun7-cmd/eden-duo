@@ -235,7 +235,8 @@ namespace AndroidSettings {
                                                          Settings::Specialization::Default, true,
                                                          true};
         // Changeable in game: EmulationFragment.reapplyNoCompanion applies it on return.
-        Settings::Setting<s32> no_companion{linkage, 0, "no_companion",
+        // RP Duo fork: Black by default (was Icon).
+        Settings::Setting<s32> no_companion{linkage, 1, "no_companion",
                                             Settings::Category::Android,
                                             Settings::Specialization::Default, true, true};
 

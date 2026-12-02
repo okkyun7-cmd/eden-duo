@@ -223,7 +223,7 @@ enum class NoCompanion : u32 {
 /// sets them gets Fit and Icon.
 struct SecondScreenOptions {
     static inline std::atomic<u32> companion_ratio{static_cast<u32>(CompanionRatio::Fit)};
-    static inline std::atomic<u32> no_companion{static_cast<u32>(NoCompanion::Icon)};
+    static inline std::atomic<u32> no_companion{static_cast<u32>(NoCompanion::Black)};
 
     static CompanionRatio Ratio() {
         return companion_ratio.load(std::memory_order_relaxed) ==

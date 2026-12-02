@@ -36,7 +36,7 @@ class DualScreenGameFilter(
     }
 
     private var dualScreenOnly = preferences.getBoolean(PREF_DUAL_SCREEN_ONLY, false)
-    private var showUnowned = preferences.getBoolean(PREF_SHOW_UNOWNED, true)
+    private var showUnowned = preferences.getBoolean(PREF_SHOW_UNOWNED, false) // RP Duo fork: hidden by default
 
     /** [games] reduced to the titles with a companion while the filter is on. */
     fun filter(games: List<Game>): List<Game> =

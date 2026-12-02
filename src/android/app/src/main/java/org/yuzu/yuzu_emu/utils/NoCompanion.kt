@@ -76,7 +76,7 @@ object NoCompanion {
                     }
                 }
             override val isSaveable: Boolean = true
-            override val defaultValue: Int = 0
+            override val defaultValue: Int = IntSetting.NO_COMPANION.defaultValue
 
             override fun getValueAsString(needsGlobal: Boolean): String =
                 getInt(needsGlobal).toString()
