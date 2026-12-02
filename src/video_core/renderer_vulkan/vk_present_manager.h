@@ -116,6 +116,8 @@ private:
     /// Eden Duo: this manager presents the second (companion) screen. Its present thread then
     /// runs on the efficiency cores so it does not compete with the guest CPU/GPU threads.
     bool is_aux_present;
+    bool surface_lost{};
+    bool frame_submitted{};
     std::atomic<std::size_t> image_count{};
     std::atomic<std::size_t> swapchain_image_count{};
     std::atomic<VkFormat> swapchain_image_format{};

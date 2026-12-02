@@ -4,6 +4,7 @@
 // SPDX-FileCopyrightText: Copyright 2023 yuzu Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include "common/logging.h"
 #include "common/settings.h"
 #include "common/thread.h"
 #include "common/frontend/emu_window.h"
@@ -414,18 +415,29 @@ void PresentManager::DiscardFrame(Frame* frame) {
 }
 
 void PresentManager::CopyToSwapchain(Frame* frame) {
-    bool requires_recreation = false;
-
     for (u32 attempt = 0; attempt < MAX_PRESENT_ATTEMPTS; ++attempt) {
-        try {
-            // Recreate surface and swapchain if needed.
-            if (requires_recreation) {
+        // Recreate surface and swapchain if needed.
+        if (surface_lost) {
+            try {
 #ifdef __ANDROID__
                 surface = CreateSurface(instance, render_window.GetWindowInfo());
 #endif
                 RecreateSwapchain(frame);
+                surface_lost = false;
+            } catch (const vk::Exception& except) {
+                // There can be no window to draw to for a moment, while the app goes to or
+                // comes back from the background. Skip this frame and try again with the next
+                // one instead of closing the app.
+                LOG_WARNING(Render_Vulkan,
+                            "Could not recreate the lost surface ({}), skipping a frame",
+                            except.what());
+                DiscardFrame(frame);
+                return;
             }
+        }
 
+        frame_submitted = false;
+        try {
             // Draw to swapchain.
             return CopyToSwapchainImpl(frame);
         } catch (const vk::Exception& except) {
@@ -433,7 +445,12 @@ void PresentManager::CopyToSwapchain(Frame* frame) {
                 throw;
             }
 
-            requires_recreation = true;
+            surface_lost = true;
+            if (frame_submitted) {
+                // Lost while presenting: the frame's work (and its render_ready wait) is
+                // already submitted, the next frame recreates the surface.
+                return;
+            }
         }
     }
 
@@ -597,6 +614,8 @@ void PresentManager::CopyToSwapchainImpl(Frame* frame) {
             break;
         }
     }
+
+    frame_submitted = true;
 
     // Present
     swapchain.Present(render_semaphore);
