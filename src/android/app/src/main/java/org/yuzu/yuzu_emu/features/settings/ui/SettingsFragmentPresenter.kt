@@ -575,6 +575,7 @@ class SettingsFragmentPresenter(
             add(BooleanSetting.TURNIP_EXP_CONDITIONAL_RENDERING.key)
             add(BooleanSetting.TURNIP_EXP_TIMELINE_SEMAPHORE.key)
             add(BooleanSetting.EXP_GPU_THREAD_PERFORMANCE_CORES.key)
+            add(BooleanSetting.EXP_SHADER_WORKERS_EFFICIENCY.key)
             add(BooleanSetting.TURNIP_TEXFAST.key)
             add(BooleanSetting.TURNIP_MIXED_RULES.key)
             add(BooleanSetting.TURNIP_BATCH_CLEARS.key)

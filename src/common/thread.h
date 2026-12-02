@@ -103,12 +103,16 @@ enum class ThreadPlacement : u32 {
     Default = 0,
     Background = 1,
     Efficiency = 2,
+    // Eden Duo: low priority, ADPF background session if available, and always pinned to the
+    // efficiency cores (Efficiency leaves the cores unrestricted whenever ADPF is available).
+    EfficiencyPinned = 3,
 };
 
 void SetCurrentThreadPriority(ThreadPriority new_priority);
 void SetCurrentThreadName(const char* name);
 void SetCurrentThreadToPerformanceCores();
 void SetCurrentThreadToEfficiencyCores();
+void SetCurrentThreadToEfficiencyCoresPinned();
 void SetCurrentThreadToBackgroundWork();
 void SetCurrentThreadToAllCores();
 

@@ -678,6 +678,11 @@ struct Values {
     // Driver independent; read when the GPU thread starts (game launch).
     SwitchableSetting<bool> exp_gpu_thread_performance_cores{
         linkage, false, "exp_gpu_thread_performance_cores", Category::RendererAdvanced};
+    // Eden Duo: pins the Vulkan pipeline (shader) compile workers to the efficiency cores so
+    // they never take a performance core from the emulation threads. Without it they run at low
+    // priority on any core. Read when the pipeline cache is created (game launch).
+    SwitchableSetting<bool> exp_shader_workers_efficiency{
+        linkage, false, "exp_shader_workers_efficiency", Category::RendererAdvanced};
     // Turnip Duo v7.6+ "texfast" (no anisotropy, nearest mip, +LOD bias). The driver reads
     // TU_Z_TEXFAST once per process, so this is global only and applies after an app restart.
     // true = driver default (on); false exports TU_Z_TEXFAST=0 at app start.

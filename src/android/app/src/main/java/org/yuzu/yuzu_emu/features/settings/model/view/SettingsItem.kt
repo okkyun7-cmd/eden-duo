@@ -918,6 +918,13 @@ abstract class SettingsItem(
             )
             put(
                 SwitchSetting(
+                    BooleanSetting.EXP_SHADER_WORKERS_EFFICIENCY,
+                    titleId = R.string.exp_shader_workers_efficiency,
+                    descriptionId = R.string.exp_shader_workers_efficiency_description
+                )
+            )
+            put(
+                SwitchSetting(
                     BooleanSetting.TURNIP_TEXFAST,
                     titleId = R.string.turnip_texfast,
                     descriptionId = R.string.turnip_texfast_description

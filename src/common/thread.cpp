@@ -559,6 +559,13 @@ void SetCurrentThreadToEfficiencyCores() {
 #endif
 }
 
+void SetCurrentThreadToEfficiencyCoresPinned() {
+#if defined(__ANDROID__)
+    ADPF::AddCurrentThread(ADPF::Session::Background);
+    SetCurrentThreadCoreGroup(CoreGroup::Efficiency);
+#endif
+}
+
 void SetCurrentThreadToBackgroundWork() {
 #if defined(__ANDROID__)
     ADPF::AddCurrentThread(ADPF::Session::Background);

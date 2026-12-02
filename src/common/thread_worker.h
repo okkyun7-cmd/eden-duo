@@ -49,6 +49,9 @@ public:
             case ThreadPlacement::Efficiency:
                 Common::SetCurrentThreadToEfficiencyCores();
                 break;
+            case ThreadPlacement::EfficiencyPinned:
+                Common::SetCurrentThreadToEfficiencyCoresPinned();
+                break;
             case ThreadPlacement::Background:
                 Common::SetCurrentThreadToBackgroundWork();
                 break;
