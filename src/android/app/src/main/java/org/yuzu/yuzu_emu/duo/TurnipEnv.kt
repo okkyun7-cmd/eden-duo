@@ -37,6 +37,7 @@ object TurnipEnv {
     )
 
     fun apply() {
+        applyAutoTuneSmall()
         for (s in switches) {
             try {
                 // Global-only settings: always read the global value (needsGlobal = true).
@@ -47,6 +48,26 @@ object TurnipEnv {
             } catch (e: Exception) {
                 Log.warning("[TurnipEnv] could not set ${s.variable}: ${e.message}")
             }
+        }
+    }
+
+    /**
+     * Turnip Duo v7.29+ -auto defaults the A722 autotuner to SETTLE only. The switch restores
+     * ARMSX2's TUNE_SMALL + SETTLE, and only for an -auto driver: on -mixed the same variable would
+     * turn TUNE_SMALL on in its own chooser too.
+     */
+    private fun applyAutoTuneSmall() {
+        try {
+            if (!NativeConfig.getBoolean(BooleanSetting.TURNIP_AUTO_TUNE_SMALL.key, true)) return
+            val driver = java.io.File(NativeConfig.getString("driver_path", true)).name
+            if (!driver.contains("-auto", ignoreCase = true)) {
+                Log.info("[TurnipEnv] small pass tuning is on but the driver ($driver) is not -auto")
+                return
+            }
+            Os.setenv("TU_AUTOTUNE_FLAGS", "tune_small,settle", true)
+            Log.info("[TurnipEnv] TU_AUTOTUNE_FLAGS=tune_small,settle")
+        } catch (e: Exception) {
+            Log.warning("[TurnipEnv] could not set TU_AUTOTUNE_FLAGS: ${e.message}")
         }
     }
 }

@@ -697,6 +697,10 @@ struct Values {
     // turnip_batch_clears: true = driver default (on); false exports TU_Z_BATCH_CLEARS=0.
     Setting<bool> turnip_batch_clears{linkage, true, "turnip_batch_clears",
                                       Category::RendererAdvanced};
+    // Turnip Duo v7.29+ "-auto": the A722 autotuner defaults to SETTLE only. true exports
+    // TU_AUTOTUNE_FLAGS=tune_small,settle (ARMSX2's default), only when the global driver is -auto.
+    Setting<bool> turnip_auto_tune_small{linkage, false, "turnip_auto_tune_small",
+                                         Category::RendererAdvanced};
 
     SwitchableSetting<bool> barrier_feedback_loops{linkage, true, "barrier_feedback_loops",
                                                    Category::RendererAdvanced};

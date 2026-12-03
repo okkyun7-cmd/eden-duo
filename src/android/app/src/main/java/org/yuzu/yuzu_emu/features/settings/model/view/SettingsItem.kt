@@ -953,6 +953,13 @@ abstract class SettingsItem(
             )
             put(
                 SwitchSetting(
+                    BooleanSetting.TURNIP_AUTO_TUNE_SMALL,
+                    titleId = R.string.turnip_auto_tune_small,
+                    descriptionId = R.string.turnip_auto_tune_small_description
+                )
+            )
+            put(
+                SwitchSetting(
                     BooleanSetting.ENABLE_BUFFER_HISTORY,
                     titleId = R.string.enable_buffer_history,
                     descriptionId = R.string.enable_buffer_history_description
