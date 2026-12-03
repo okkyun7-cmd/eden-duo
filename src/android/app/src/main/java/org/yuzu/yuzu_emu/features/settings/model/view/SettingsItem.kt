@@ -960,6 +960,13 @@ abstract class SettingsItem(
             )
             put(
                 SwitchSetting(
+                    BooleanSetting.TURNIP_AUTOTUNE_LOG,
+                    titleId = R.string.turnip_autotune_log,
+                    descriptionId = R.string.turnip_autotune_log_description
+                )
+            )
+            put(
+                SwitchSetting(
                     BooleanSetting.ENABLE_BUFFER_HISTORY,
                     titleId = R.string.enable_buffer_history,
                     descriptionId = R.string.enable_buffer_history_description

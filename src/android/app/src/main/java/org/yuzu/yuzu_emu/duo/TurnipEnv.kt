@@ -5,6 +5,7 @@ package org.yuzu.yuzu_emu.duo
 
 import android.system.Os
 import org.yuzu.yuzu_emu.features.settings.model.BooleanSetting
+import org.yuzu.yuzu_emu.utils.DirectoryInitialization
 import org.yuzu.yuzu_emu.utils.Log
 import org.yuzu.yuzu_emu.utils.NativeConfig
 
@@ -38,6 +39,7 @@ object TurnipEnv {
 
     fun apply() {
         applyAutoTuneSmall()
+        applyAutotuneLog()
         for (s in switches) {
             try {
                 // Global-only settings: always read the global value (needsGlobal = true).
@@ -68,6 +70,32 @@ object TurnipEnv {
             Log.info("[TurnipEnv] TU_AUTOTUNE_FLAGS=tune_small,settle")
         } catch (e: Exception) {
             Log.warning("[TurnipEnv] could not set TU_AUTOTUNE_FLAGS: ${e.message}")
+        }
+    }
+
+    const val AUTOTUNE_LOG_NAME = "turnip_autotune.log"
+
+    /**
+     * Turnip Duo v7.26+ -auto: TU_AUTOTUNE_LOG=<file> appends one line per render pass (GMEM or
+     * sysmem, who decided and why, draws, bins, bandwidth terms). The file is emptied at app start,
+     * so it holds the games played since then. Only for an -auto driver.
+     */
+    private fun applyAutotuneLog() {
+        try {
+            if (!NativeConfig.getBoolean(BooleanSetting.TURNIP_AUTOTUNE_LOG.key, true)) return
+            val driver = java.io.File(NativeConfig.getString("driver_path", true)).name
+            if (!driver.contains("-auto", ignoreCase = true)) {
+                Log.info("[TurnipEnv] autotune log is on but the driver ($driver) is not -auto")
+                return
+            }
+            val dir = java.io.File(DirectoryInitialization.userDirectory, "log")
+            dir.mkdirs()
+            val file = java.io.File(dir, AUTOTUNE_LOG_NAME)
+            file.writeText("")
+            Os.setenv("TU_AUTOTUNE_LOG", file.absolutePath, true)
+            Log.info("[TurnipEnv] TU_AUTOTUNE_LOG=${file.absolutePath}")
+        } catch (e: Exception) {
+            Log.warning("[TurnipEnv] could not set TU_AUTOTUNE_LOG: ${e.message}")
         }
     }
 }

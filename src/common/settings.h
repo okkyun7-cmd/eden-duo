@@ -702,6 +702,10 @@ struct Values {
     // On by default: faster in Super Mario 3D World + Bowser's Fury on the Duo (v7.32-auto).
     Setting<bool> turnip_auto_tune_small{linkage, true, "turnip_auto_tune_small",
                                          Category::RendererAdvanced};
+    // Turnip Duo v7.26+ "-auto": true exports TU_AUTOTUNE_LOG=<user>/log/turnip_autotune.log
+    // (one line per render pass: GMEM or sysmem and why), only when the global driver is -auto.
+    Setting<bool> turnip_autotune_log{linkage, false, "turnip_autotune_log",
+                                      Category::RendererAdvanced};
 
     SwitchableSetting<bool> barrier_feedback_loops{linkage, true, "barrier_feedback_loops",
                                                    Category::RendererAdvanced};

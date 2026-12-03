@@ -314,6 +314,14 @@ class HomeSettingsFragment : Fragment() {
             )
             add(
                 HomeSetting(
+                    R.string.share_autotune_log,
+                    R.string.share_autotune_log_description,
+                    R.drawable.ic_log,
+                    { shareAutotuneLog() }
+                )
+            )
+            add(
+                HomeSetting(
                     R.string.open_user_folder,
                     R.string.open_user_folder_description,
                     R.drawable.ic_folder_open,
@@ -530,6 +538,30 @@ class HomeSettingsFragment : Fragment() {
             Toast.makeText(
                 requireContext(),
                 getText(R.string.share_gpu_log_missing),
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    // Eden Duo: the Turnip -auto decision log (Graphics > Turnip experiments).
+    private fun shareAutotuneLog() {
+        val log = DocumentFile.fromSingleUri(
+            mainActivity,
+            DocumentsContract.buildDocumentUri(
+                DocumentProvider.AUTHORITY,
+                "${DocumentProvider.ROOT_ID}/log/${org.yuzu.yuzu_emu.duo.TurnipEnv.AUTOTUNE_LOG_NAME}"
+            )
+        )!!
+        if (log.exists() && log.length() > 0) {
+            val intent = Intent(Intent.ACTION_SEND)
+                .setDataAndType(log.uri, FileUtil.TEXT_PLAIN)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                .putExtra(Intent.EXTRA_STREAM, log.uri)
+            startActivity(Intent.createChooser(intent, getText(R.string.share_autotune_log)))
+        } else {
+            Toast.makeText(
+                requireContext(),
+                getText(R.string.share_autotune_log_missing),
                 Toast.LENGTH_SHORT
             ).show()
         }
