@@ -699,8 +699,9 @@ struct Values {
                                       Category::RendererAdvanced};
     // Turnip Duo v7.29+ "-auto": the A722 autotuner defaults to SETTLE only. true exports
     // TU_AUTOTUNE_FLAGS=tune_small,settle (ARMSX2's default), only when the global driver is -auto.
-    // On by default: faster in Super Mario 3D World + Bowser's Fury on the Duo (v7.32-auto).
-    Setting<bool> turnip_auto_tune_small{linkage, true, "turnip_auto_tune_small",
+    // Off by default (driver default): faster in most scenes on the Duo (v7.38-auto). Turn it on
+    // for games with many small passes that stutter without it (Yo-kai Watch 4).
+    Setting<bool> turnip_auto_tune_small{linkage, false, "turnip_auto_tune_small",
                                          Category::RendererAdvanced};
     // Turnip Duo v7.26+ "-auto": true exports TU_AUTOTUNE_LOG=<user>/log/turnip_autotune.log
     // (one line per render pass: GMEM or sysmem and why), only when the global driver is -auto.
