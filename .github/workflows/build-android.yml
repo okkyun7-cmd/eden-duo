@@ -57,7 +57,6 @@ jobs:
             okkyun7-cmd/turnip-adreno722-duo|latest|Turnip-Duo-v[0-9.]+\.zip|no|
             okkyun7-cmd/turnip-adreno722-duo|latest|Turnip-Duo-v[0-9.]+-mixed\.zip|yes|
             okkyun7-cmd/turnip-adreno722-duo|latest|Turnip-Duo-v[0-9.]+-auto\.zip|no|
-            okkyun7-cmd/turnip-adreno722-duo|latest|Turnip-Duo-v[0-9.]+-mario\.zip|no|
         run: |
           set -euo pipefail
           out=src/android/app/src/main/assets/gpu_drivers
