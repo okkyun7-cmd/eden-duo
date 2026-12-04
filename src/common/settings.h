@@ -672,12 +672,12 @@ struct Values {
     SwitchableSetting<bool> turnip_exp_conditional_rendering{
         linkage, false, "turnip_exp_conditional_rendering", Category::RendererAdvanced};
     SwitchableSetting<bool> turnip_exp_timeline_semaphore{
-        linkage, false, "turnip_exp_timeline_semaphore", Category::RendererAdvanced};
+        linkage, true, "turnip_exp_timeline_semaphore", Category::RendererAdvanced};
     // Places the "GPU" command thread like the other hot emulation threads: it joins the ADPF
     // render session, or is pinned to the performance cores where ADPF is unavailable.
     // Driver independent; read when the GPU thread starts (game launch).
     SwitchableSetting<bool> exp_gpu_thread_performance_cores{
-        linkage, false, "exp_gpu_thread_performance_cores", Category::RendererAdvanced};
+        linkage, true, "exp_gpu_thread_performance_cores", Category::RendererAdvanced};
     // Eden Duo: pins the Vulkan pipeline (shader) compile workers to the efficiency cores so
     // they never take a performance core from the emulation threads. Without it they run at low
     // priority on any core. Read when the pipeline cache is created (game launch).

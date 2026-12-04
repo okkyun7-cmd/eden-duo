@@ -55,8 +55,8 @@ jobs:
             sherft2607/turnip-adreno722-duo|latest|Turnip-Duo-v[0-9.]+\.zip|no|sherft2607-
             faux123/turnip-faux123-driver|latest|.*\.zip|no|
             okkyun7-cmd/turnip-adreno722-duo|latest|Turnip-Duo-v[0-9.]+\.zip|no|
-            okkyun7-cmd/turnip-adreno722-duo|latest|Turnip-Duo-v[0-9.]+-mixed\.zip|yes|
-            okkyun7-cmd/turnip-adreno722-duo|latest|Turnip-Duo-v[0-9.]+-auto\.zip|no|
+            okkyun7-cmd/turnip-adreno722-duo|latest|Turnip-Duo-v[0-9.]+-mixed\.zip|no|
+            okkyun7-cmd/turnip-adreno722-duo|latest|Turnip-Duo-v[0-9.]+-auto\.zip|yes|
         run: |
           set -euo pipefail
           out=src/android/app/src/main/assets/gpu_drivers
