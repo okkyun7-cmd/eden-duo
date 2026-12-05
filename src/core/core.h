@@ -243,6 +243,7 @@ public:
     std::span<GPUDirtyMemoryManager> GetGPUDirtyMemoryManager();
 
     void GatherGPUDirtyMemory(std::function<void(PAddr, size_t)>& callback) override;
+    void ReportVolatilePages() override;
 
     [[nodiscard]] size_t GetCurrentHostThreadID() const;
 

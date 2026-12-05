@@ -494,6 +494,12 @@ public:
 
     NCEAccessFaultAction InvalidateNCE(Common::ProcessAddress vaddr, size_t size);
 
+    /**
+     * Invalidates the GPU caches over the cached pages left writable because the CPU writes them
+     * so often (see InvalidateNCE). Called before the GPU runs each command list and each present.
+     */
+    void ReportVolatilePages();
+
     bool InvalidateSeparateHeap(void* fault_address);
 
 private:

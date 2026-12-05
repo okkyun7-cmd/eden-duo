@@ -33,6 +33,8 @@ public:
     [[nodiscard]] virtual Core::Memory::GuestMemoryAccess& ApplicationGuestMemory() = 0;
     virtual void RegisterHostThread() = 0;
     virtual void GatherGPUDirtyMemory(std::function<void(PAddr, size_t)>& callback) = 0;
+    /// Eden Duo: invalidates the GPU caches over the application's volatile pages (NCE).
+    virtual void ReportVolatilePages() = 0;
     [[nodiscard]] virtual u64 GPUTicks() = 0;
     virtual void EndGameFrame() = 0;
 

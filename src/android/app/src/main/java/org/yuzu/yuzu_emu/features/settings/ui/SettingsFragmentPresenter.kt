@@ -582,6 +582,7 @@ class SettingsFragmentPresenter(
             add(BooleanSetting.TURNIP_MIXED_LRZ.key)
             add(BooleanSetting.TURNIP_AUTO_TUNE_SMALL.key)
             add(BooleanSetting.TURNIP_AUTOTUNE_LOG.key)
+            add(BooleanSetting.NCE_VOLATILE_PAGES.key)
 
             add(HeaderSetting(R.string.display))
 

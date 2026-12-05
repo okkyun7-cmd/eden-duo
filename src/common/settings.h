@@ -707,6 +707,9 @@ struct Values {
     // (one line per render pass: GMEM or sysmem and why), only when the global driver is -auto.
     Setting<bool> turnip_autotune_log{linkage, false, "turnip_autotune_log",
                                       Category::RendererAdvanced};
+    // Eden Duo (from Lemon): with NCE, cached pages the CPU writes every frame stay writable and
+    // are reported to the GPU before each command list instead of faulting on every write.
+    Setting<bool> nce_volatile_pages{linkage, true, "nce_volatile_pages", Category::RendererAdvanced};
 
     SwitchableSetting<bool> barrier_feedback_loops{linkage, true, "barrier_feedback_loops",
                                                    Category::RendererAdvanced};

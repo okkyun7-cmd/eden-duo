@@ -743,6 +743,10 @@ std::span<GPUDirtyMemoryManager> System::GetGPUDirtyMemoryManager() {
     return impl->gpu_dirty_memory_managers;
 }
 
+void System::ReportVolatilePages() {
+    ApplicationMemory().ReportVolatilePages();
+}
+
 void System::GatherGPUDirtyMemory(std::function<void(PAddr, size_t)>& callback) {
     for (auto& manager : impl->gpu_dirty_memory_managers) {
         manager.Gather(callback);

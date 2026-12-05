@@ -967,6 +967,13 @@ abstract class SettingsItem(
             )
             put(
                 SwitchSetting(
+                    BooleanSetting.NCE_VOLATILE_PAGES,
+                    titleId = R.string.nce_volatile_pages,
+                    descriptionId = R.string.nce_volatile_pages_description
+                )
+            )
+            put(
+                SwitchSetting(
                     BooleanSetting.ENABLE_BUFFER_HISTORY,
                     titleId = R.string.enable_buffer_history,
                     descriptionId = R.string.enable_buffer_history_description

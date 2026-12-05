@@ -6,11 +6,14 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cstring>
 #include <mutex>
 #include <span>
 #include <thread>
 #include <type_traits>
+#include <unordered_map>
 #include <vector>
 
 #include "common/assert.h"
@@ -461,7 +464,11 @@ struct Memory::Impl {
             if (!cached) {
                 perm |= Common::MemoryPermission::Write;
             }
-            host_buffer->Protect(vaddr, size, perm);
+            if (cached && has_volatile_pages.load(std::memory_order_relaxed)) {
+                ProtectSkippingVolatile(vaddr, size, perm);
+            } else {
+                host_buffer->Protect(vaddr, size, perm);
+            }
         }
 
         // Iterate over a contiguous CPU address space, which corresponds to the specified GPU
@@ -764,6 +771,178 @@ struct Memory::Impl {
         return true;
     }
 
+    // ---- Volatile pages (Eden Duo; ported from Lemon 3a979a3 and 922981e, BitRanger404) --------
+    // With NCE every CPU write to a page the GPU caches faults: the fault invalidates the GPU caches
+    // over the page, which the GPU caches (protects) again at its next use. A page the game writes
+    // every frame (vertex data, constants, a video frame it decodes itself) did that every frame;
+    // Lemon measured ~50,000 faults a second in one game, two CPU cores' worth. A page whose
+    // faults come within HotPageWindowNs of each other stays writable instead (it is skipped when
+    // its range is protected for the GPU) and is reported written, its GPU caches invalidated,
+    // before the GPU runs each command list and before each present. Unlike Lemon, the GPU caches
+    // over a fault are still invalidated at once (Eden's TryInvalidateGPUMemory), and neighbours
+    // only become volatile without being unprotected on the spot: each still takes one fault.
+    // A page whose GPU-side data must be flushed (the GPU drew there) is never kept volatile.
+
+    static s64 SteadyNs() {
+        return std::chrono::duration_cast<std::chrono::nanoseconds>(
+                   std::chrono::steady_clock::now().time_since_epoch())
+            .count();
+    }
+
+    /// Counts a CPU write fault on a cached page whose GPU caches were just invalidated.
+    void NoteCachedWrite(u64 vaddr) {
+        if (!Settings::values.nce_volatile_pages.GetValue()) {
+            return;
+        }
+        const u64 page = vaddr >> YUZU_PAGEBITS;
+        const s64 now = SteadyNs();
+        std::scoped_lock lock{volatile_mutex};
+        if (hot_pages.size() >= MaxHotPages) {
+            ForgetColdPages(now);
+        }
+        HotPage& hot = hot_pages[page];
+        hot.strikes = now - hot.last_fault_ns < HotPageWindowNs ? hot.strikes + 1 : 1;
+        hot.last_fault_ns = now;
+        if (hot.strikes < (hot.was_volatile ? VolatileAgainStrikes : VolatileStrikes)) {
+            return;
+        }
+        MakeVolatile(page, now);
+        // A buffer's pages are written together: its pages that faulted just now turn volatile
+        // with this one, so the GPU leaves them writable from their next caching on.
+        const u64 first = page > VolatileNeighbours ? page - VolatileNeighbours : 0;
+        for (u64 neighbour = first; neighbour <= page + VolatileNeighbours; ++neighbour) {
+            const auto it = hot_pages.find(neighbour);
+            if (neighbour == page || it == hot_pages.end() ||
+                now - it->second.last_fault_ns >= HotPageWindowNs ||
+                volatile_pages.contains(neighbour)) {
+                continue;
+            }
+            MakeVolatile(neighbour, now);
+        }
+    }
+
+    void MakeVolatile(u64 page, s64 now) {
+        auto& hot = hot_pages[page];
+        hot.strikes = 0;
+        hot.was_volatile = true;
+        // Pages turn volatile in bursts; their lifetimes are spread so they don't expire at once.
+        const u64 spread_ms =
+            (((page * 0x9E3779B97F4A7C15ULL) >> 32) * VolatileLifetimeSpreadMs) >> 32;
+        const s64 lifetime = VolatileLifetimeNs + static_cast<s64>(spread_ms) * 1'000'000;
+        volatile_pages.insert_or_assign(page, now + lifetime);
+        has_volatile_pages.store(true, std::memory_order_relaxed);
+    }
+
+    /// Forgets the fault history of pages that stopped faulting, keeping volatile pages' longer.
+    void ForgetColdPages(s64 now) {
+        std::erase_if(hot_pages, [this, now](const auto& entry) {
+            const auto& [page, hot] = entry;
+            const s64 keep = hot.was_volatile ? HotVolatilePageKeepNs : HotPageWindowNs;
+            return now - hot.last_fault_ns >= keep && !volatile_pages.contains(page);
+        });
+    }
+
+    /// Protects the range as the GPU caches it, leaving its volatile pages writable.
+    void ProtectSkippingVolatile(u64 vaddr, u64 size, Common::MemoryPermission perm) {
+        std::scoped_lock lock{volatile_mutex};
+        const u64 end = vaddr + size;
+        u64 run_begin = vaddr;
+        for (u64 addr = vaddr; addr < end; addr += YUZU_PAGESIZE) {
+            if (volatile_pages.contains(addr >> YUZU_PAGEBITS)) {
+                if (addr > run_begin) {
+                    host_buffer->Protect(run_begin, addr - run_begin, perm);
+                }
+                run_begin = addr + YUZU_PAGESIZE;
+            }
+        }
+        if (end > run_begin) {
+            host_buffer->Protect(run_begin, end - run_begin, perm);
+        }
+    }
+
+    /// Invalidates the GPU caches over every volatile page: the CPU may have written any of them
+    /// since the GPU last read it. A page stops being volatile after its lifetime (after this last
+    /// report), and so does a page the GPU drew into: it is protected again as a cached page, so
+    /// CPU accesses fault and get what the GPU drew.
+    void ReportVolatilePages() {
+        if (!has_volatile_pages.load(std::memory_order_relaxed)) {
+            return;
+        }
+        std::scoped_lock report_lock{report_mutex};
+        report_pages.clear();
+        {
+            std::scoped_lock lock{volatile_mutex};
+            const s64 now = SteadyNs();
+            for (auto it = volatile_pages.begin(); it != volatile_pages.end();) {
+                report_pages.push_back(it->first);
+                it = now >= it->second ? volatile_pages.erase(it) : std::next(it);
+            }
+            if (volatile_pages.empty()) {
+                has_volatile_pages.store(false, std::memory_order_relaxed);
+            }
+            if (now - last_forget_ns >= HotVolatilePageKeepNs) {
+                last_forget_ns = now;
+                ForgetColdPages(now);
+            }
+        }
+        if (!gpu_device_memory) [[unlikely]] {
+            gpu_device_memory = &system.Host1x().MemoryManager();
+        }
+        auto& gpu = system.GPU();
+        for (const u64 page : report_pages) {
+            const u64 vaddr = page << YUZU_PAGEBITS;
+            bool rasterizer = false;
+            const u8* const ptr = GetPointerImpl(vaddr, [] {}, [&] { rasterizer = true; });
+            if (ptr == nullptr || !rasterizer) {
+                continue;
+            }
+            bool gpu_drawn = false;
+            gpu_device_memory->ApplyOpOnPointer(ptr, report_scratch, [&](DAddr address) {
+                gpu_drawn |= gpu.MustFlushRegion(address, YUZU_PAGESIZE);
+            });
+            if (gpu_drawn) {
+                {
+                    std::scoped_lock lock{volatile_mutex};
+                    volatile_pages.erase(page);
+                }
+                if (current_page_table && current_page_table->fastmem_arena) {
+                    Common::MemoryPermission perm{};
+                    if (!Settings::values.use_reactive_flushing.GetValue()) {
+                        perm |= Common::MemoryPermission::Read;
+                    }
+                    host_buffer->Protect(vaddr, YUZU_PAGESIZE, perm);
+                }
+                continue;
+            }
+            gpu_device_memory->ApplyOpOnPointer(ptr, report_scratch, [&](DAddr address) {
+                gpu.InvalidateRegion(address, YUZU_PAGESIZE);
+            });
+        }
+    }
+
+    static constexpr s64 HotPageWindowNs = 250'000'000;
+    static constexpr u32 VolatileStrikes = 2;
+    static constexpr u32 VolatileAgainStrikes = 1;
+    static constexpr s64 VolatileLifetimeNs = 20'000'000'000;
+    static constexpr u64 VolatileLifetimeSpreadMs = 20'000;
+    static constexpr s64 HotVolatilePageKeepNs = 60'000'000'000;
+    static constexpr size_t MaxHotPages = 1 << 16;
+    static constexpr u64 VolatileNeighbours = 16;
+    struct HotPage {
+        s64 last_fault_ns = 0;
+        u32 strikes = 0;
+        bool was_volatile = false;
+    };
+    std::mutex volatile_mutex;
+    std::unordered_map<u64, HotPage> hot_pages;
+    std::unordered_map<u64, s64> volatile_pages; // page -> when it stops being volatile
+    std::atomic<bool> has_volatile_pages = false;
+    s64 last_forget_ns = 0;
+    std::mutex report_mutex; // GPU thread (command lists) and presents
+    Common::ScratchBuffer<u32> report_scratch;
+    std::vector<u64> report_pages;
+    // -------------------------------------------------------------------------------------------
+
     Core::System& system;
     Tegra::MaxwellDeviceMemoryManager* gpu_device_memory{};
     Common::PageTable* current_page_table = nullptr;
@@ -987,8 +1166,17 @@ NCEAccessFaultAction Memory::InvalidateNCE(Common::ProcessAddress vaddr, size_t 
         if (!impl->TryInvalidateGPUMemory(ptr, size)) {
             return NCEAccessFaultAction::Instruction;
         }
+        // Only the application's writes are reported before each command list (see
+        // ReportVolatilePages); another process's (QLaunch) keep faulting as before.
+        if (this == &impl->system.ApplicationMemory()) {
+            impl->NoteCachedWrite(GetInteger(vaddr));
+        }
     }
     return mapped && ptr != nullptr ? NCEAccessFaultAction::Retry : NCEAccessFaultAction::Unmapped;
+}
+
+void Memory::ReportVolatilePages() {
+    impl->ReportVolatilePages();
 }
 
 bool Memory::InvalidateSeparateHeap(void* fault_address) {
