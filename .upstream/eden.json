@@ -11,6 +11,18 @@
       "pr": "#4548",
       "title": "Fix [core, gpu, threads] Multithreading refactor (#4254)",
       "date": "2026-10-23"
+    },
+    {
+      "commit": "0f96b70",
+      "pr": "#4779",
+      "title": "[freedreno, ui] any flag support + edit button",
+      "date": "2026-12-04"
+    },
+    {
+      "commit": "33bd5c7",
+      "pr": "#4804",
+      "title": "[hid] npad: disconnect doesn't reach application when multiple applet-resources are used",
+      "date": "2026-12-02"
     }
   ]
 }
