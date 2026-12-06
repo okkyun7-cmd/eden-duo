@@ -382,6 +382,10 @@
     <string name="turnip_autotune_log_description">Turnip Duo v7.26 -auto 이상, 진단용. 렌더 패스마다 타일 메모리와 직접 그리기 중 무엇을 골랐고 왜 골랐는지 log/turnip_autotune.log에 한 줄씩 기록합니다. 설정 화면의 \"Turnip 오토튜너 기록 공유\"로 보낼 수 있습니다. 파일이 빨리 커지고 게임이 느려질 수 있으니 문제 장면을 30초쯤 재현한 뒤 꺼 주세요. -auto 드라이버를 선택했을 때만 TU_AUTOTUNE_LOG를 설정합니다. 기록은 앱을 시작할 때 비워지며, 앱을 다시 시작해야 반영됩니다.</string>
     <string name="nce_volatile_pages">반복 NCE 쓰기 폴트 줄이기</string>
     <string name="nce_volatile_pages_description">게임이 매 프레임 쓰는 메모리 페이지는 쓸 수 있게 두고, 프레임마다 GPU 쪽 사본을 갱신합니다(Lemon 방식). 매번 쓰기를 가로채지 않아 일부 게임에서 프레임이 오를 수 있습니다. 그래픽이 깨지면 끄세요. 다음 게임 시작부터 적용됩니다.</string>
+    <string name="core_timing_lazy_wake">타이머 스레드 깨우기 줄이기</string>
+    <string name="core_timing_lazy_wake_description">게임이 시간 제한을 걸고 잠들 때마다 타이머 스레드를 깨우지 않고, 새 타이머가 가장 이를 때만 깨웁니다. 스레드를 아주 자주 재우고 깨우는 게임(요괴워치4)에서 CPU 부담이 줄어듭니다. 게임이 멈추거나 느려지면 끄세요.</string>
+    <string name="cpu_idle_spin">CPU 코어 대기 전 짧은 스핀</string>
+    <string name="cpu_idle_spin_description">할 일이 없는 에뮬레이션 CPU 코어가 잠들기 전에 약 20µs 동안 일을 기다립니다. 바로 깨워지면 커널 왕복 없이 이어서 실행합니다. 스레드끼리 자주 깨우는 게임에서 프레임이 오를 수 있지만 CPU를 더 쓰고, 큰 코어가 이미 꽉 찬 경우엔 느려질 수 있습니다. 기본값은 꺼짐입니다.</string>
     <string name="turnip_auto_tune_small_description">Turnip Duo v7.29 -auto 이상, 실험 기능. 그리기가 5번 미만인 작은 패스(주로 후처리)도 자동 튜너가 타일 메모리와 직접 그리기 중에서 고르게 합니다(ARMSX2 기본값). 끄면 이런 패스는 메모리에 직접 그립니다. 프레임이 오르거나 내릴 수 있고, 후처리 효과가 깨질 수 있습니다. 켜면 -auto 드라이버를 선택했을 때만 TU_AUTOTUNE_FLAGS=tune_small,settle을 설정합니다. 모든 게임에 적용되며 앱을 다시 시작해야 반영됩니다.</string>
     <string name="turnip_mixed_lrz">더 많은 패스에서 깊이 컬링 유지 (LRZ, -mixed)</string>
     <string name="turnip_mixed_lrz_description">Turnip Duo v7.12 -mixed 이상, 실험 기능. 깊이가 정의되지 않은 채 시작하거나 패스 중간에 깊이를 지우는 패스에서도 GPU의 조기 깊이 컬링(LRZ)을 유지해, 가려진 픽셀을 그리지 않습니다. 3D 물체가 많이 겹치는 장면에서 프레임이 오를 수 있습니다. 물체가 사라질 수 있습니다. 켜면 TU_Z_MIXED_LRZ=1을 설정합니다. 모든 게임에 적용되며 앱을 다시 시작해야 반영됩니다.</string>

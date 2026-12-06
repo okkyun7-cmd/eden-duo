@@ -974,6 +974,20 @@ abstract class SettingsItem(
             )
             put(
                 SwitchSetting(
+                    BooleanSetting.CORE_TIMING_LAZY_WAKE,
+                    titleId = R.string.core_timing_lazy_wake,
+                    descriptionId = R.string.core_timing_lazy_wake_description
+                )
+            )
+            put(
+                SwitchSetting(
+                    BooleanSetting.CPU_IDLE_SPIN,
+                    titleId = R.string.cpu_idle_spin,
+                    descriptionId = R.string.cpu_idle_spin_description
+                )
+            )
+            put(
+                SwitchSetting(
                     BooleanSetting.ENABLE_BUFFER_HISTORY,
                     titleId = R.string.enable_buffer_history,
                     descriptionId = R.string.enable_buffer_history_description

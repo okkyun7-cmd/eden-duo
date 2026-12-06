@@ -4,6 +4,8 @@
 // SPDX-FileCopyrightText: Copyright 2020 yuzu Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <chrono>
+
 #include "common/scope_exit.h"
 #include "common/settings.h"
 #include "core/core.h"
@@ -231,6 +233,25 @@ void PhysicalCore::LogBacktrace(KernelCore& kernel) {
 }
 
 void PhysicalCore::Idle() {
+#if defined(__aarch64__) || ((defined(__x86_64__) || defined(__i386__)) && !defined(_MSC_VER))
+    // Eden Duo (cpu_idle_spin): another core often interrupts this one within microseconds; a short
+    // spin first saves the futex sleep/wake round trip (and its scheduler latency) in that case.
+    if (Settings::values.cpu_idle_spin.GetValue()) {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::microseconds{20};
+        do {
+            for (int i = 0; i < 64; ++i) {
+                if (m_is_interrupted.load(std::memory_order_acquire)) {
+                    return;
+                }
+#if defined(__aarch64__)
+                asm volatile("yield" ::: "memory");
+#else
+                __builtin_ia32_pause();
+#endif
+            }
+        } while (std::chrono::steady_clock::now() < deadline);
+    }
+#endif
     std::unique_lock lk{m_guard};
     m_on_interrupt.wait(lk, [this] { return m_is_interrupted; });
 }

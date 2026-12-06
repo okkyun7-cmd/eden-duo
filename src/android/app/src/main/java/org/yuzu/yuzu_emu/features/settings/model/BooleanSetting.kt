@@ -40,6 +40,8 @@ enum class BooleanSetting(override val key: String) : AbstractBooleanSetting {
     TURNIP_AUTO_TUNE_SMALL("turnip_auto_tune_small"),
     TURNIP_AUTOTUNE_LOG("turnip_autotune_log"),
     NCE_VOLATILE_PAGES("nce_volatile_pages"),
+    CORE_TIMING_LAZY_WAKE("core_timing_lazy_wake"),
+    CPU_IDLE_SPIN("cpu_idle_spin"),
     ENABLE_BUFFER_HISTORY("enable_buffer_history"),
     USE_OPTIMIZED_VERTEX_BUFFERS("use_optimized_vertex_buffers"),
     SYNC_MEMORY_OPERATIONS("sync_memory_operations"),

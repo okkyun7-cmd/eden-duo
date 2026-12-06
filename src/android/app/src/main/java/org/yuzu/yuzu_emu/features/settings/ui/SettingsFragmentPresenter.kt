@@ -583,6 +583,8 @@ class SettingsFragmentPresenter(
             add(BooleanSetting.TURNIP_AUTO_TUNE_SMALL.key)
             add(BooleanSetting.TURNIP_AUTOTUNE_LOG.key)
             add(BooleanSetting.NCE_VOLATILE_PAGES.key)
+            add(BooleanSetting.CORE_TIMING_LAZY_WAKE.key)
+            add(BooleanSetting.CPU_IDLE_SPIN.key)
 
             add(HeaderSetting(R.string.display))
 
