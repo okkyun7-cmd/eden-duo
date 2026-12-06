@@ -4,8 +4,11 @@
 // SPDX-FileCopyrightText: Copyright 2018 yuzu Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <algorithm>
 #include <array>
+#include <chrono>
 #include <memory>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -565,6 +568,9 @@ std::pair<s32, Errno> BSD_USA::SocketImpl(Domain domain, Type type, Protocol pro
 
     if (Settings::values.airplane_mode.GetValue() && descriptor.is_connection_based) {
         LOG_ERROR(Service, "Airplane mode is enabled, cannot create socket");
+        // Eden Duo: give the descriptor and its host socket back; they used to stay allocated, so
+        // a game retrying would run out of descriptors.
+        file_descriptors[fd].reset();
         return {-1, Errno::NOTCONN};
     }
 
@@ -574,6 +580,14 @@ std::pair<s32, Errno> BSD_USA::SocketImpl(Domain domain, Type type, Protocol pro
 std::pair<s32, Errno> BSD_USA::PollImpl(std::vector<u8>& write_buffer, std::span<const u8> read_buffer,
                                     s32 nfds, s32 timeout) {
     if (nfds <= 0) {
+        // Eden Duo: a poll with no entries still waits for its timeout, as on hardware. Dark Souls
+        // Remastered's network thread sleeps with Poll(nfds=0, timeout=33); returning at once made
+        // it call Poll ~14,700 times a second and kept the three bsdsocket threads busy on the big
+        // cores (17 FPS). The wait is capped so emulation can stop; a capped return is a spurious
+        // early wake-up the caller already handles. timeout == -1 still returns at once.
+        if (timeout > 0) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(std::min(timeout, 100)));
+        }
         // When no entries are provided, -1 is returned with errno zero
         return {-1, Errno::SUCCESS};
     }
