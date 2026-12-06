@@ -82,13 +82,27 @@ void Scheduler::WaitWorker() {
     std::scoped_lock el{execution_mutex};
 }
 
-void Scheduler::DispatchWork() {
-    if (chunk && !chunk->Empty()) {
-        {
-            std::scoped_lock ql{queue_mutex};
-            work_queue.push(std::move(chunk));
+void Scheduler::DispatchWork(bool force) {
+    // Eden Duo (vulkan_lazy_worker_wake): an idle worker is woken for routine hand-offs only once
+    // this many chunks are queued. A busy worker needs no wake: it pops the next chunk before
+    // sleeping. Submissions, presents and WaitWorker() always wake it.
+    static constexpr size_t LAZY_WAKE_CHUNKS = 8;
+    const bool lazy = Settings::values.vulkan_lazy_worker_wake.GetValue();
+    const bool pushed = chunk && !chunk->Empty();
+    // A forced dispatch with an empty chunk still wakes the worker when lazy wakes are on, so
+    // chunks queued without a wake are never left behind (WaitWorker() waits for an empty queue).
+    bool wake = pushed || (force && lazy);
+    if (pushed) {
+        std::scoped_lock ql{queue_mutex};
+        work_queue.push(std::move(chunk));
+        if (!force && lazy) {
+            wake = worker_waiting && work_queue.size() >= LAZY_WAKE_CHUNKS;
         }
+    }
+    if (wake) {
         event_cv.notify_all();
+    }
+    if (pushed) {
         AcquireNewChunk();
     }
 }
@@ -290,7 +304,9 @@ void Scheduler::WorkerThread(std::stop_token stop_token) {
             std::unique_lock lk{queue_mutex};
 
             // Wait for work.
+            worker_waiting = true;
             event_cv.wait(lk, stop_token, [&] { return TryPopQueue(work); });
+            worker_waiting = false;
 
             // If we've been asked to stop, we're done.
             if (stop_token.stop_requested()) {

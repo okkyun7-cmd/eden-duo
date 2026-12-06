@@ -716,7 +716,15 @@ struct Values {
                                         Category::RendererAdvanced};
     // Eden Duo: an idle guest core spins ~20 us for an interrupt before it sleeps on the kernel,
     // saving the futex sleep/wake round trip when another core wakes it right away. Off by default.
-    Setting<bool> cpu_idle_spin{linkage, false, "cpu_idle_spin", Category::RendererAdvanced};
+    // Switchable (v: per game) since BotW measured +1.4 fps with it off while Yo-kai Watch 4 gains.
+    SwitchableSetting<bool> cpu_idle_spin{linkage, false, "cpu_idle_spin",
+                                          Category::RendererAdvanced};
+    // Eden Duo: the GPU thread hands command chunks to VulkanWorker every 4 draws on Android and
+    // wakes it each time (~14,000 wakes/s, ~530 per frame in BotW). On: those routine hand-offs wake
+    // an idle worker only once 8 chunks are queued; submissions, presents and waits still wake it
+    // at once. Off by default.
+    SwitchableSetting<bool> vulkan_lazy_worker_wake{linkage, false, "vulkan_lazy_worker_wake",
+                                                    Category::RendererAdvanced};
 
     SwitchableSetting<bool> barrier_feedback_loops{linkage, true, "barrier_feedback_loops",
                                                    Category::RendererAdvanced};

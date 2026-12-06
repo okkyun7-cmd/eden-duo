@@ -384,6 +384,8 @@
     <string name="nce_volatile_pages_description">게임이 매 프레임 쓰는 메모리 페이지는 쓸 수 있게 두고, 프레임마다 GPU 쪽 사본을 갱신합니다(Lemon 방식). 매번 쓰기를 가로채지 않아 일부 게임에서 프레임이 오를 수 있습니다. 그래픽이 깨지면 끄세요. 다음 게임 시작부터 적용됩니다.</string>
     <string name="core_timing_lazy_wake">타이머 스레드 깨우기 줄이기</string>
     <string name="core_timing_lazy_wake_description">게임이 시간 제한을 걸고 잠들 때마다 타이머 스레드를 깨우지 않고, 새 타이머가 가장 이를 때만 깨웁니다. 스레드를 아주 자주 재우고 깨우는 게임(요괴워치4)에서 CPU 부담이 줄어듭니다. 게임이 멈추거나 느려지면 끄세요.</string>
+    <string name="vulkan_lazy_worker_wake">Vulkan 작업 스레드 깨우기 줄이기</string>
+    <string name="vulkan_lazy_worker_wake_description">GPU 스레드가 그리기 명령을 넘길 때마다(안드로이드에서는 그리기 4번마다) Vulkan 작업 스레드를 깨우지 않고, 쉬고 있는 작업 스레드는 넘긴 묶음이 8개 쌓였을 때 깨웁니다. 제출, 화면 표시, 대기 때는 바로 깨웁니다. GPU 스레드가 꽉 찬 게임(예: 야생의 숨결)에서 깨우기 비용이 줄어 프레임이 오를 수 있지만, GPU가 일을 조금 늦게 받습니다. 게임별로 설정할 수 있습니다. 기본값은 꺼짐입니다.</string>
     <string name="cpu_idle_spin">CPU 코어 대기 전 짧은 스핀</string>
     <string name="cpu_idle_spin_description">할 일이 없는 에뮬레이션 CPU 코어가 잠들기 전에 약 20µs 동안 일을 기다립니다. 바로 깨워지면 커널 왕복 없이 이어서 실행합니다. 스레드끼리 자주 깨우는 게임에서 프레임이 오를 수 있지만 CPU를 더 쓰고, 큰 코어가 이미 꽉 찬 경우엔 느려질 수 있습니다. 기본값은 꺼짐입니다.</string>
     <string name="turnip_auto_tune_small_description">Turnip Duo v7.29 -auto 이상, 실험 기능. 그리기가 5번 미만인 작은 패스(주로 후처리)도 자동 튜너가 타일 메모리와 직접 그리기 중에서 고르게 합니다(ARMSX2 기본값). 끄면 이런 패스는 메모리에 직접 그립니다. 프레임이 오르거나 내릴 수 있고, 후처리 효과가 깨질 수 있습니다. 켜면 -auto 드라이버를 선택했을 때만 TU_AUTOTUNE_FLAGS=tune_small,settle을 설정합니다. 모든 게임에 적용되며 앱을 다시 시작해야 반영됩니다.</string>

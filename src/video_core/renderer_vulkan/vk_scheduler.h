@@ -54,7 +54,9 @@ public:
     void WaitWorker();
 
     /// Sends currently recorded work to the worker thread.
-    void DispatchWork();
+    /// Sends the current chunk to the worker. force = false (routine hand-offs) lets
+    /// vulkan_lazy_worker_wake batch the wake-up of an idle worker; submissions use force.
+    void DispatchWork(bool force = true);
 
     /// Requests to begin a renderpass.
     void RequestRenderpass(const Framebuffer* framebuffer);
@@ -106,7 +108,7 @@ public:
         if (chunk->Record(command)) {
             return;
         }
-        DispatchWork();
+        DispatchWork(false);
         (void)chunk->Record(command);
     }
 
@@ -322,6 +324,7 @@ private:
     std::mutex execution_mutex;
     std::mutex reserve_mutex;
     std::mutex queue_mutex;
+    bool worker_waiting = false; ///< Guarded by queue_mutex: the worker is asleep on event_cv.
     std::condition_variable_any event_cv;
     std::jthread worker_thread;
 

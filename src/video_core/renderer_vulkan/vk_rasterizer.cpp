@@ -1132,7 +1132,7 @@ void RasterizerVulkan::FlushWork() {
         return;
     }
     if (draw_counter < DRAWS_TO_DISPATCH) {
-        scheduler.DispatchWork();
+        scheduler.DispatchWork(false); // routine hand-off: may batch the worker wake-up
         return;
     }
     scheduler.Flush();
