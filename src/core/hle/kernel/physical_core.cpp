@@ -253,7 +253,7 @@ void PhysicalCore::Idle() {
     }
 #endif
     std::unique_lock lk{m_guard};
-    m_on_interrupt.wait(lk, [this] { return m_is_interrupted; });
+    m_on_interrupt.wait(lk, [this] { return m_is_interrupted.load(std::memory_order_acquire); });
 }
 
 bool PhysicalCore::IsInterrupted() const {
