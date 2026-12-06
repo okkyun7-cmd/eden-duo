@@ -596,7 +596,7 @@ bool GraphicsPipeline::ConfigureImpl(bool is_indexed) {
         if ((loops & 2u) && regs.depth_write_enabled != 0) {
             aspects |= VK_IMAGE_ASPECT_DEPTH_BIT;
         }
-        scheduler.SetFeedbackLoopAspects(aspects);
+        pending_feedback_loop_aspects = aspects;
     }
     if (IsBuilt() && !pipeline) {
         return false;
@@ -639,6 +639,11 @@ bool GraphicsPipeline::ConfigureDraw(const RescalingPushConstant& rescaling,
     }
 
     scheduler.RequestRenderpass(texture_cache.GetFramebuffer());
+    if (device.IsExtAttachmentFeedbackLoopDynamicStateSupported()) {
+        // After RequestRenderpass, so a new pass gets the announcement again (Turnip decides
+        // GMEM or sysmem per pass and only looks at the value when it changes).
+        scheduler.SetFeedbackLoopAspects(pending_feedback_loop_aspects);
+    }
     if (!is_built.load(std::memory_order::relaxed)) {
         // Wait for the pipeline to be built
         scheduler.Record([this](vk::CommandBuffer) {

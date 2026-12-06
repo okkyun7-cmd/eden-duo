@@ -92,12 +92,22 @@ public:
     void InvalidateState();
 
     /// Eden Duo: records vkCmdSetAttachmentFeedbackLoopEnableEXT when the value changes.
+    /// Mesa marks the state dirty only when the value changes, and Turnip disables GMEM for the
+    /// current pass only on a dirty value, so a loop that continues into a new pass is set to 0
+    /// and back.
     void SetFeedbackLoopAspects(VkImageAspectFlags aspects) {
-        if (state.feedback_loop_aspects == aspects) {
+        const bool new_pass = state.feedback_loop_pass != state.render_pass_serial;
+        const bool same = state.feedback_loop_aspects == aspects;
+        if (same && !(new_pass && aspects != 0)) {
             return;
         }
+        const bool rearm = same;
         state.feedback_loop_aspects = aspects;
-        Record([aspects](vk::CommandBuffer cmdbuf) {
+        state.feedback_loop_pass = state.render_pass_serial;
+        Record([aspects, rearm](vk::CommandBuffer cmdbuf) {
+            if (rearm) {
+                cmdbuf.SetAttachmentFeedbackLoopEnableEXT(0);
+            }
             cmdbuf.SetAttachmentFeedbackLoopEnableEXT(aspects);
         });
     }
@@ -277,8 +287,11 @@ private:
         bool needs_state_enable_refresh = false;
         u32 descriptor_buffer_chunk = 0;
         bool descriptor_buffer_bound = false;
-        /// Eden Duo: last VK_EXT_attachment_feedback_loop_dynamic_state value, ~0 = not set yet.
+        /// Eden Duo: last VK_EXT_attachment_feedback_loop_dynamic_state value, ~0 = not set yet,
+        /// and the render pass it was given in.
         VkImageAspectFlags feedback_loop_aspects = ~0u;
+        u64 feedback_loop_pass = 0;
+        u64 render_pass_serial = 0;
     };
 
     struct DeferredClear {

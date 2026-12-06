@@ -205,6 +205,7 @@ private:
     std::atomic_bool is_built{false};
     bool uses_push_descriptor{false};
     bool uses_descriptor_buffer{false};
+    VkImageAspectFlags pending_feedback_loop_aspects{};
 };
 
 } // namespace Vulkan
