@@ -708,6 +708,12 @@ struct Values {
     // direct-to-memory estimate (faux123 v1.2.8). Read per device, so it works per game. Off by default.
     SwitchableSetting<bool> turnip_generic_clear_cost{linkage, false, "turnip_generic_clear_cost",
                                                       Category::RendererAdvanced};
+    // Turnip Duo v7.41+: true sets TU_DUO_FLUSHALL=1 right before vkCreateDevice, so the driver
+    // cleans and invalidates every GPU cache before each draw (TU_DEBUG=flushall, per device).
+    // Workaround for decals that read depth their pass wrote and draw 16-pixel blocks (found by
+    // Peanuts Native). Costs GPU time. Off by default, per game.
+    SwitchableSetting<bool> turnip_flush_all{linkage, false, "turnip_flush_all",
+                                             Category::RendererAdvanced};
     // Turnip Duo v7.26+ "-auto": true exports TU_AUTOTUNE_LOG=<user>/log/turnip_autotune.log
     // (one line per render pass: GMEM or sysmem and why), only when the global driver is -auto.
     Setting<bool> turnip_autotune_log{linkage, false, "turnip_autotune_log",

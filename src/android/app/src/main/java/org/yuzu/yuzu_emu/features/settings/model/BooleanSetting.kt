@@ -39,6 +39,7 @@ enum class BooleanSetting(override val key: String) : AbstractBooleanSetting {
     TURNIP_BATCH_CLEARS("turnip_batch_clears"),
     TURNIP_AUTO_TUNE_SMALL("turnip_auto_tune_small"),
     TURNIP_GENERIC_CLEAR_COST("turnip_generic_clear_cost"),
+    TURNIP_FLUSH_ALL("turnip_flush_all"),
     TURNIP_AUTOTUNE_LOG("turnip_autotune_log"),
     NCE_VOLATILE_PAGES("nce_volatile_pages"),
     CORE_TIMING_LAZY_WAKE("core_timing_lazy_wake"),

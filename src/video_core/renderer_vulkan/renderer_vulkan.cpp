@@ -132,6 +132,7 @@ Device CreateDevice(const vk::Instance& instance, const vk::InstanceDispatch& dl
     // per-game value of turnip_generic_clear_cost applies to this game. Other drivers ignore it.
     setenv("TU_AUTOTUNE_GENERIC_CLEAR_COST",
            Settings::values.turnip_generic_clear_cost.GetValue() ? "1" : "0", 1);
+    setenv("TU_DUO_FLUSHALL", Settings::values.turnip_flush_all.GetValue() ? "1" : "0", 1);
 #endif
     return Device(*instance, physical_device, surface, dld);
 }
