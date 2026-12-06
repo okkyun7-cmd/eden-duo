@@ -581,6 +581,7 @@ class SettingsFragmentPresenter(
             add(BooleanSetting.TURNIP_BATCH_CLEARS.key)
             add(BooleanSetting.TURNIP_MIXED_LRZ.key)
             add(BooleanSetting.TURNIP_AUTO_TUNE_SMALL.key)
+            add(BooleanSetting.TURNIP_GENERIC_CLEAR_COST.key)
             add(BooleanSetting.TURNIP_AUTOTUNE_LOG.key)
             add(BooleanSetting.NCE_VOLATILE_PAGES.key)
             add(BooleanSetting.CORE_TIMING_LAZY_WAKE.key)

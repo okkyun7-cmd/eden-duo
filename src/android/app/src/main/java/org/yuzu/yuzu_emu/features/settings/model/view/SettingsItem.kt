@@ -960,6 +960,13 @@ abstract class SettingsItem(
             )
             put(
                 SwitchSetting(
+                    BooleanSetting.TURNIP_GENERIC_CLEAR_COST,
+                    titleId = R.string.turnip_generic_clear_cost,
+                    descriptionId = R.string.turnip_generic_clear_cost_description
+                )
+            )
+            put(
+                SwitchSetting(
                     BooleanSetting.TURNIP_AUTOTUNE_LOG,
                     titleId = R.string.turnip_autotune_log,
                     descriptionId = R.string.turnip_autotune_log_description

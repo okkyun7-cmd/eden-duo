@@ -703,6 +703,11 @@ struct Values {
     // for games with many small passes that stutter without it (Yo-kai Watch 4).
     Setting<bool> turnip_auto_tune_small{linkage, false, "turnip_auto_tune_small",
                                          Category::RendererAdvanced};
+    // Turnip Duo v7.39+ (-mixed, -auto): true sets TU_AUTOTUNE_GENERIC_CLEAR_COST=1 right before
+    // vkCreateDevice, so pass-start fast clears of UBWC attachments are free in the autotuner's
+    // direct-to-memory estimate (faux123 v1.2.8). Read per device, so it works per game. Off by default.
+    SwitchableSetting<bool> turnip_generic_clear_cost{linkage, false, "turnip_generic_clear_cost",
+                                                      Category::RendererAdvanced};
     // Turnip Duo v7.26+ "-auto": true exports TU_AUTOTUNE_LOG=<user>/log/turnip_autotune.log
     // (one line per render pass: GMEM or sysmem and why), only when the global driver is -auto.
     Setting<bool> turnip_autotune_log{linkage, false, "turnip_autotune_log",

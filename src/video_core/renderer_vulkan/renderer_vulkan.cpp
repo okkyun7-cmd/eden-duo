@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <optional>
@@ -126,6 +127,12 @@ Device CreateDevice(const vk::Instance& instance, const vk::InstanceDispatch& dl
         throw vk::Exception(VK_ERROR_INITIALIZATION_FAILED);
     }
     const vk::PhysicalDevice physical_device(devices[device_index], dld);
+#ifdef __ANDROID__
+    // Eden Duo: Turnip Duo v7.39+ reads this when the logical device is created, so the
+    // per-game value of turnip_generic_clear_cost applies to this game. Other drivers ignore it.
+    setenv("TU_AUTOTUNE_GENERIC_CLEAR_COST",
+           Settings::values.turnip_generic_clear_cost.GetValue() ? "1" : "0", 1);
+#endif
     return Device(*instance, physical_device, surface, dld);
 }
 

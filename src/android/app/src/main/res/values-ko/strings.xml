@@ -378,6 +378,8 @@
     <string name="turnip_batch_clears">패스 시작 클리어 묶기</string>
     <string name="turnip_batch_clears_description">Turnip Duo v7.14 이상(일반판·-mixed 모두, v7.11~v7.13은 -mixed만). 켜짐(드라이버 기본값): 렌더 패스 시작 시의 클리어들이 캐시 플러시와 GPU 대기를 한 번만 합니다. 끄면 TU_Z_BATCH_CLEARS=0을 설정해 이미지마다 플러시합니다. 패스에 이전 프레임이 남아 보이면 꺼 보세요. 모든 게임에 적용되며 앱을 다시 시작해야 반영됩니다.</string>
     <string name="turnip_auto_tune_small">작은 패스 판단 켜기 (-auto)</string>
+    <string name="turnip_generic_clear_cost">하드웨어 클리어 비용 반영 (-mixed/-auto)</string>
+    <string name="turnip_generic_clear_cost_description">Turnip Duo v7.39 -mixed 또는 -auto 이상, 실험 기능. 렌더 패스가 화면 지우기(클리어)로 시작할 때, 드라이버가 타일 메모리와 직접 그리기 중에서 고르면서 압축 가능한 이미지의 클리어는 픽셀 쓰기 비용으로 치지 않습니다. A722는 이 클리어를 빠른 클리어로 처리하기 때문입니다(faux123 v1.2.8의 Duo 변경과 같습니다). GPU가 병목인 장면에서 프레임이 조금 오를 수 있고, 내릴 수도 있습니다. 게임을 시작할 때 TU_AUTOTUNE_GENERIC_CLEAR_COST=1을 설정하며, 다른 드라이버는 무시합니다. 게임별로 설정할 수 있습니다. 기본값은 꺼짐입니다.</string>
     <string name="turnip_autotune_log">오토튜너 판단 기록 (-auto)</string>
     <string name="turnip_autotune_log_description">Turnip Duo v7.26 -auto 이상, 진단용. 렌더 패스마다 타일 메모리와 직접 그리기 중 무엇을 골랐고 왜 골랐는지 log/turnip_autotune.log에 한 줄씩 기록합니다. 설정 화면의 \"Turnip 오토튜너 기록 공유\"로 보낼 수 있습니다. 파일이 빨리 커지고 게임이 느려질 수 있으니 문제 장면을 30초쯤 재현한 뒤 꺼 주세요. -auto 드라이버를 선택했을 때만 TU_AUTOTUNE_LOG를 설정합니다. 기록은 앱을 시작할 때 비워지며, 앱을 다시 시작해야 반영됩니다.</string>
     <string name="nce_volatile_pages">반복 NCE 쓰기 폴트 줄이기</string>
