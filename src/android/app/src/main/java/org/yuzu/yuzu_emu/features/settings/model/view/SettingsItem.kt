@@ -1002,6 +1002,13 @@ abstract class SettingsItem(
             )
             put(
                 SwitchSetting(
+                    BooleanSetting.HOST_TIMING_HIGH_PRIORITY,
+                    titleId = R.string.host_timing_high_priority,
+                    descriptionId = R.string.host_timing_high_priority_description
+                )
+            )
+            put(
+                SwitchSetting(
                     BooleanSetting.ENABLE_BUFFER_HISTORY,
                     titleId = R.string.enable_buffer_history,
                     descriptionId = R.string.enable_buffer_history_description

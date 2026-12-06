@@ -731,6 +731,12 @@ struct Values {
     // at once. Off by default.
     SwitchableSetting<bool> vulkan_lazy_worker_wake{linkage, false, "vulkan_lazy_worker_wake",
                                                     Category::RendererAdvanced};
+    // Eden Duo: HostTiming runs at VeryHigh (Android nice -8) while the CPU cores, GPU and
+    // VulkanWorker run at Critical (nice -16). When the big cores are saturated (Skyrim: all five at
+    // 90 %+) it waits in the run queue 54 % of the time and delivers timer events late. On: HostTiming
+    // runs at Critical too. Applied when emulation starts, so per game. Off by default.
+    SwitchableSetting<bool> host_timing_high_priority{linkage, false, "host_timing_high_priority",
+                                                      Category::RendererAdvanced};
 
     SwitchableSetting<bool> barrier_feedback_loops{linkage, true, "barrier_feedback_loops",
                                                    Category::RendererAdvanced};
