@@ -1009,6 +1009,13 @@ abstract class SettingsItem(
             )
             put(
                 SwitchSetting(
+                    BooleanSetting.VULKAN_FEEDBACK_LOOP_SYSMEM,
+                    titleId = R.string.vulkan_feedback_loop_sysmem,
+                    descriptionId = R.string.vulkan_feedback_loop_sysmem_description
+                )
+            )
+            put(
+                SwitchSetting(
                     BooleanSetting.ENABLE_BUFFER_HISTORY,
                     titleId = R.string.enable_buffer_history,
                     descriptionId = R.string.enable_buffer_history_description

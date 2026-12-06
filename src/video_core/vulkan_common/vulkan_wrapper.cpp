@@ -163,6 +163,7 @@ void Load(VkDevice device, DeviceDispatch& dld) noexcept {
     X(vkCmdSetVertexInputEXT);
     X(vkCmdSetColorWriteMaskEXT);
     X(vkCmdSetColorWriteEnableEXT);
+    X(vkCmdSetAttachmentFeedbackLoopEnableEXT);
     X(vkCmdSetColorBlendEnableEXT);
     X(vkCmdSetColorBlendEquationEXT);
     X(vkCmdResetQueryPool);

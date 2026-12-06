@@ -408,6 +408,7 @@ void Scheduler::InvalidateState() {
     state.graphics_pipeline = nullptr;
     state.rescaling_defined = false;
     state.descriptor_buffer_bound = false;
+    state.feedback_loop_aspects = ~0u;
     state_tracker.InvalidateCommandBufferState();
 }
 

@@ -52,6 +52,10 @@ VK_DEFINE_HANDLE(VmaAllocator)
 
 // Define all features which may be used by the implementation and require an extension here.
 #define FOR_EACH_VK_FEATURE_EXT(FEATURE)                                                           \
+    FEATURE(EXT, AttachmentFeedbackLoopLayout, ATTACHMENT_FEEDBACK_LOOP_LAYOUT,                    \
+            attachment_feedback_loop_layout)                                                       \
+    FEATURE(EXT, AttachmentFeedbackLoopDynamicState, ATTACHMENT_FEEDBACK_LOOP_DYNAMIC_STATE,       \
+            attachment_feedback_loop_dynamic_state)                                                \
     FEATURE(EXT, BorderColorSwizzle, BORDER_COLOR_SWIZZLE, border_color_swizzle)                   \
     FEATURE(EXT, ColorWriteEnable, COLOR_WRITE_ENABLE, color_write_enable)                         \
     FEATURE(EXT, CustomBorderColor, CUSTOM_BORDER_COLOR, custom_border_color)                      \
@@ -745,6 +749,12 @@ FN_MAX_LIMIT_LIST
     /// Returns true if the device supports VK_EXT_color_write_enable.
     bool IsExtColorWriteEnableSupported() const {
         return extensions.color_write_enable;
+    }
+
+    /// Returns true if feedback loops are announced (VK_EXT_attachment_feedback_loop_dynamic_state,
+    /// enabled only when Settings::values.vulkan_feedback_loop_sysmem is on).
+    bool IsExtAttachmentFeedbackLoopDynamicStateSupported() const {
+        return extensions.attachment_feedback_loop_dynamic_state;
     }
 
     /// Returns true if the device supports VK_EXT_border_color_swizzle.

@@ -91,6 +91,17 @@ public:
     /// Invalidates current command buffer state except for render passes
     void InvalidateState();
 
+    /// Eden Duo: records vkCmdSetAttachmentFeedbackLoopEnableEXT when the value changes.
+    void SetFeedbackLoopAspects(VkImageAspectFlags aspects) {
+        if (state.feedback_loop_aspects == aspects) {
+            return;
+        }
+        state.feedback_loop_aspects = aspects;
+        Record([aspects](vk::CommandBuffer cmdbuf) {
+            cmdbuf.SetAttachmentFeedbackLoopEnableEXT(aspects);
+        });
+    }
+
     /// Assigns the query cache.
     void SetQueryCache(VideoCommon::QueryCacheBase<QueryCacheParams>& query_cache_) {
         query_cache = &query_cache_;
@@ -266,6 +277,8 @@ private:
         bool needs_state_enable_refresh = false;
         u32 descriptor_buffer_chunk = 0;
         bool descriptor_buffer_bound = false;
+        /// Eden Duo: last VK_EXT_attachment_feedback_loop_dynamic_state value, ~0 = not set yet.
+        VkImageAspectFlags feedback_loop_aspects = ~0u;
     };
 
     struct DeferredClear {

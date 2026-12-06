@@ -737,6 +737,14 @@ struct Values {
     // runs at Critical too. Applied when emulation starts, so per game. Off by default.
     SwitchableSetting<bool> host_timing_high_priority{linkage, false, "host_timing_high_priority",
                                                       Category::RendererAdvanced};
+    // Eden Duo: a draw that samples an image its own render pass draws into (decals reading the
+    // G-buffer they write) is a feedback loop. Vulkan leaves it undefined unless announced; a tiling
+    // driver (Turnip -auto/-mixed) that renders the pass in tile memory (GMEM) gives the draw the
+    // image as it was before the pass. On: VK_EXT_attachment_feedback_loop_dynamic_state is enabled
+    // and such draws are announced, so Turnip renders just those passes in system memory (as Peanuts
+    // Native does for Breath of the Wild). Read when the Vulkan device is created, so per game.
+    SwitchableSetting<bool> vulkan_feedback_loop_sysmem{linkage, false, "vulkan_feedback_loop_sysmem",
+                                                        Category::RendererAdvanced};
 
     SwitchableSetting<bool> barrier_feedback_loops{linkage, true, "barrier_feedback_loops",
                                                    Category::RendererAdvanced};

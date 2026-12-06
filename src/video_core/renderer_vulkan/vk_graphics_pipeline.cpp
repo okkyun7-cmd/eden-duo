@@ -584,6 +584,20 @@ bool GraphicsPipeline::ConfigureImpl(bool is_indexed) {
     texture_cache.UpdateRenderTargets(false);
     texture_cache.CheckFeedbackLoop(std::span<const VideoCommon::ImageViewInOut>{views.data(),
                                                                                  views.size()});
+    if (device.IsExtAttachmentFeedbackLoopDynamicStateSupported()) {
+        // Eden Duo: announce draws that sample an attachment of their own pass, so a tiling
+        // driver renders that pass in system memory. Depth only when the draw writes depth.
+        const u32 loops = texture_cache.FeedbackLoopAspects(
+            std::span<const VideoCommon::ImageViewInOut>{views.data(), views.size()});
+        VkImageAspectFlags aspects = 0;
+        if (loops & 1u) {
+            aspects |= VK_IMAGE_ASPECT_COLOR_BIT;
+        }
+        if ((loops & 2u) && regs.depth_write_enabled != 0) {
+            aspects |= VK_IMAGE_ASPECT_DEPTH_BIT;
+        }
+        scheduler.SetFeedbackLoopAspects(aspects);
+    }
     if (IsBuilt() && !pipeline) {
         return false;
     }
@@ -989,7 +1003,7 @@ void GraphicsPipeline::MakePipeline(VkRenderPass render_pass) {
         .pAttachments = cb_attachments.data(),
         .blendConstants = {}
     };
-    static_vector<VkDynamicState, 34> dynamic_states{
+    static_vector<VkDynamicState, 36> dynamic_states{
         VK_DYNAMIC_STATE_VIEWPORT,           VK_DYNAMIC_STATE_SCISSOR,
         VK_DYNAMIC_STATE_DEPTH_BIAS,         VK_DYNAMIC_STATE_BLEND_CONSTANTS,
         VK_DYNAMIC_STATE_DEPTH_BOUNDS,       VK_DYNAMIC_STATE_STENCIL_COMPARE_MASK,
@@ -1044,6 +1058,11 @@ void GraphicsPipeline::MakePipeline(VkRenderPass render_pass) {
             VK_DYNAMIC_STATE_COLOR_WRITE_MASK_EXT,
         };
         dynamic_states.insert(dynamic_states.end(), extended3.begin(), extended3.end());
+    }
+
+    // Eden Duo: feedback loops are announced per draw (vulkan_feedback_loop_sysmem).
+    if (device.IsExtAttachmentFeedbackLoopDynamicStateSupported()) {
+        dynamic_states.push_back(VK_DYNAMIC_STATE_ATTACHMENT_FEEDBACK_LOOP_ENABLE_EXT);
     }
 
     // VK_EXT_color_write_enable fallback for fully on/off render targets when EDS3 blending is not available.

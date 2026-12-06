@@ -193,6 +193,10 @@ public:
     /// Handle feedback loops during draws.
     void CheckFeedbackLoop(std::span<const ImageViewInOut> views);
 
+    /// Eden Duo: attachments of the current render targets that these views also sample (same
+    /// image, overlapping mip levels): bit 0 colour, bit 1 depth.
+    u32 FeedbackLoopAspects(std::span<const ImageViewInOut> views);
+
     /// Get the sampler from the graphics/compute descriptor table in the specified index
     Sampler* GetSampler(u32 index, bool compute);
 

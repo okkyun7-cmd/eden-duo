@@ -280,6 +280,7 @@ struct DeviceDispatch : InstanceDispatch {
     PFN_vkCmdSetViewport vkCmdSetViewport{};
     PFN_vkCmdSetColorWriteMaskEXT vkCmdSetColorWriteMaskEXT{};
     PFN_vkCmdSetColorWriteEnableEXT vkCmdSetColorWriteEnableEXT{};
+    PFN_vkCmdSetAttachmentFeedbackLoopEnableEXT vkCmdSetAttachmentFeedbackLoopEnableEXT{};
     PFN_vkCmdSetColorBlendEnableEXT vkCmdSetColorBlendEnableEXT{};
     PFN_vkCmdSetColorBlendEquationEXT vkCmdSetColorBlendEquationEXT{};
     PFN_vkCmdWaitEvents vkCmdWaitEvents{};
@@ -1669,6 +1670,10 @@ public:
 
     void SetColorWriteEnableEXT(Span<VkBool32> enables) const noexcept {
         dld->vkCmdSetColorWriteEnableEXT(handle, enables.size(), enables.data());
+    }
+
+    void SetAttachmentFeedbackLoopEnableEXT(VkImageAspectFlags aspects) const noexcept {
+        dld->vkCmdSetAttachmentFeedbackLoopEnableEXT(handle, aspects);
     }
 
     void SetColorBlendEnableEXT(u32 first, Span<VkBool32> enables) const noexcept {

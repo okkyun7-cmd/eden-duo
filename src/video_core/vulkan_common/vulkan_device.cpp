@@ -1311,6 +1311,25 @@ bool Device::GetSuitability(bool requires_swapchain) {
 }
 
 void Device::RemoveUnsuitableExtensions() {
+    // VK_EXT_attachment_feedback_loop_layout + _dynamic_state (Eden Duo: only when the per-game
+    // option vulkan_feedback_loop_sysmem is on, so nothing changes otherwise)
+    const bool want_feedback_loops = Settings::values.vulkan_feedback_loop_sysmem.GetValue();
+    extensions.attachment_feedback_loop_layout =
+        want_feedback_loops &&
+        features.attachment_feedback_loop_layout.attachmentFeedbackLoopLayout;
+    RemoveExtensionFeatureIfUnsuitable(extensions.attachment_feedback_loop_layout,
+                                       features.attachment_feedback_loop_layout,
+                                       VK_EXT_ATTACHMENT_FEEDBACK_LOOP_LAYOUT_EXTENSION_NAME);
+    extensions.attachment_feedback_loop_dynamic_state =
+        extensions.attachment_feedback_loop_layout &&
+        features.attachment_feedback_loop_dynamic_state.attachmentFeedbackLoopDynamicState;
+    RemoveExtensionFeatureIfUnsuitable(extensions.attachment_feedback_loop_dynamic_state,
+                                       features.attachment_feedback_loop_dynamic_state,
+                                       VK_EXT_ATTACHMENT_FEEDBACK_LOOP_DYNAMIC_STATE_EXTENSION_NAME);
+    if (extensions.attachment_feedback_loop_dynamic_state) {
+        LOG_INFO(Render_Vulkan, "Feedback loops are announced to the driver (per-game option)");
+    }
+
     // VK_EXT_color_write_enable
     extensions.color_write_enable = features.color_write_enable.colorWriteEnable;
     RemoveExtensionFeatureIfUnsuitable(extensions.color_write_enable, features.color_write_enable,

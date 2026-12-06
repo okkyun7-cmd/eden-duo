@@ -45,6 +45,7 @@ enum class BooleanSetting(override val key: String) : AbstractBooleanSetting {
     CPU_IDLE_SPIN("cpu_idle_spin"),
     VULKAN_LAZY_WORKER_WAKE("vulkan_lazy_worker_wake"),
     HOST_TIMING_HIGH_PRIORITY("host_timing_high_priority"),
+    VULKAN_FEEDBACK_LOOP_SYSMEM("vulkan_feedback_loop_sysmem"),
     ENABLE_BUFFER_HISTORY("enable_buffer_history"),
     USE_OPTIMIZED_VERTEX_BUFFERS("use_optimized_vertex_buffers"),
     SYNC_MEMORY_OPERATIONS("sync_memory_operations"),

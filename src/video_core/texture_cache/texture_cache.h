@@ -240,6 +240,44 @@ void TextureCache<P>::FillImageViews(std::span<ImageViewInOut> views, bool compu
 }
 
 template <class P>
+u32 TextureCache<P>::FeedbackLoopAspects(std::span<const ImageViewInOut> views) {
+    if (rt_active_mask == 0) {
+        return 0;
+    }
+    const u32 depth_bit = 1u << NUM_RT;
+    u32 aspects = 0;
+    for (const auto& view : views) {
+        if (!view.id) {
+            continue;
+        }
+        const ImageViewBase& sampled = slot_image_views[view.id];
+        const ImageId image_id = sampled.image_id;
+        if (!image_id) {
+            continue;
+        }
+        const auto overlaps = [&](ImageViewId rt_view_id) {
+            const ImageViewBase& rt_view = slot_image_views[rt_view_id];
+            const s32 a0 = sampled.range.base.level;
+            const s32 a1 = a0 + sampled.range.extent.levels;
+            const s32 b0 = rt_view.range.base.level;
+            const s32 b1 = b0 + rt_view.range.extent.levels;
+            return a0 < b1 && b0 < a1;
+        };
+        for (size_t i = 0; i < NUM_RT; ++i) {
+            if ((rt_active_mask & (1u << i)) != 0 && image_id == rt_image_id[i] &&
+                overlaps(render_targets.color_buffer_ids[i])) {
+                aspects |= 1u;
+            }
+        }
+        if ((rt_active_mask & depth_bit) != 0 && image_id == rt_depth_image_id &&
+            overlaps(render_targets.depth_buffer_id)) {
+            aspects |= 2u;
+        }
+    }
+    return aspects;
+}
+
+template <class P>
 void TextureCache<P>::CheckFeedbackLoop(std::span<const ImageViewInOut> views) {
     if (!Settings::values.barrier_feedback_loops.GetValue()) {
         return;

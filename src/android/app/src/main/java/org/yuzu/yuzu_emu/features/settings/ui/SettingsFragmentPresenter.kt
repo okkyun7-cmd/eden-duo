@@ -588,6 +588,7 @@ class SettingsFragmentPresenter(
             add(BooleanSetting.CPU_IDLE_SPIN.key)
             add(BooleanSetting.VULKAN_LAZY_WORKER_WAKE.key)
             add(BooleanSetting.HOST_TIMING_HIGH_PRIORITY.key)
+            add(BooleanSetting.VULKAN_FEEDBACK_LOOP_SYSMEM.key)
 
             add(HeaderSetting(R.string.display))
 
