@@ -709,10 +709,11 @@ struct Values {
                                       Category::RendererAdvanced};
     // Eden Duo (from Lemon): with NCE, cached pages the CPU writes every frame stay writable and
     // are reported to the GPU before each command list instead of faulting on every write.
-    Setting<bool> nce_volatile_pages{linkage, true, "nce_volatile_pages", Category::RendererAdvanced};
+    SwitchableSetting<bool> nce_volatile_pages{linkage, true, "nce_volatile_pages",
+                                               Category::RendererAdvanced};
     // Eden Duo: wake the HostTiming thread only when a newly scheduled event becomes the earliest one
     // (every guest timed wait used to wake it, ~3,400 wakes/s in Yo-kai Watch 4).
-    Setting<bool> core_timing_lazy_wake{linkage, true, "core_timing_lazy_wake",
+    SwitchableSetting<bool> core_timing_lazy_wake{linkage, true, "core_timing_lazy_wake",
                                         Category::RendererAdvanced};
     // Eden Duo: an idle guest core spins ~20 us for an interrupt before it sleeps on the kernel,
     // saving the futex sleep/wake round trip when another core wakes it right away. Off by default.
