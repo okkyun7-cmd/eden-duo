@@ -46,6 +46,12 @@ FenceManager::FenceManager(VideoCore::RasterizerInterface& rasterizer_, Tegra::G
     : GenericFenceManager{rasterizer_, gpu_, texture_cache_, buffer_cache_, query_cache_},
       scheduler{scheduler_} {}
 
+// Stop the fencing thread while IsFenceSignaled and WaitFence are still this class's
+// (Hokkaido #2619): the base destructor runs after ours, when they are pure again.
+FenceManager::~FenceManager() {
+    StopFenceThread();
+}
+
 Fence FenceManager::CreateFence(bool is_stubbed) {
     return std::make_shared<InnerFence>(scheduler, is_stubbed);
 }

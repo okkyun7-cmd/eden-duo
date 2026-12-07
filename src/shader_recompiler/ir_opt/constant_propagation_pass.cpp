@@ -1112,11 +1112,18 @@ void ConstantPropagation(Environment& env, IR::Block& block, IR::Inst& inst) {
         return;
     case IR::Opcode::BitFieldInsert:
         FoldWhenAllImmediates(inst, [](u32 base, u32 insert, u32 offset, u32 bits) {
-            if (bits >= 32 || offset >= 32) {
-                throw LogicError("Undefined result in {}({}, {}, {}, {})",
-                                 IR::Opcode::BitFieldInsert, base, insert, offset, bits);
+            // Hokkaido a0838e3: mask the insert to the field (its upper bits used to leak into the
+            // base) and cut a field that runs past bit 31 off there, like the BFI translator, which
+            // keeps the base for an offset past bit 31, instead of throwing and failing the shader.
+            if (offset >= 32) {
+                return base;
             }
-            return (base & ~(~(~0u << bits) << offset)) | (insert << offset);
+            bits = (std::min)(bits, 32 - offset);
+            if (bits == 0) {
+                return base;
+            }
+            const u32 mask{bits == 32 ? ~0U : (1U << bits) - 1};
+            return (base & ~(mask << offset)) | ((insert & mask) << offset);
         });
         return;
     case IR::Opcode::CompositeExtractU32x2:
