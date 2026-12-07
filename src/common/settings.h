@@ -705,8 +705,9 @@ struct Values {
                                          Category::RendererAdvanced};
     // Turnip Duo v7.39+ (-mixed, -auto): true sets TU_AUTOTUNE_GENERIC_CLEAR_COST=1 right before
     // vkCreateDevice, so pass-start fast clears of UBWC attachments are free in the autotuner's
-    // direct-to-memory estimate (faux123 v1.2.8). Read per device, so it works per game. Off by default.
-    SwitchableSetting<bool> turnip_generic_clear_cost{linkage, false, "turnip_generic_clear_cost",
+    // direct-to-memory estimate (faux123 v1.2.8). Read per device, so it works per game. On by default
+    // since BotW measured +2 fps with it (v7.40 fixed the grey frames it exposed).
+    SwitchableSetting<bool> turnip_generic_clear_cost{linkage, true, "turnip_generic_clear_cost",
                                                       Category::RendererAdvanced};
     // Turnip Duo v7.41+: true sets TU_DUO_FLUSHALL=1 right before vkCreateDevice, so the driver
     // cleans and invalidates every GPU cache before each draw (TU_DEBUG=flushall, per device).
@@ -734,8 +735,8 @@ struct Values {
     // Eden Duo: the GPU thread hands command chunks to VulkanWorker every 4 draws on Android and
     // wakes it each time (~14,000 wakes/s, ~530 per frame in BotW). On: those routine hand-offs wake
     // an idle worker only once 8 chunks are queued; submissions, presents and waits still wake it
-    // at once. Off by default.
-    SwitchableSetting<bool> vulkan_lazy_worker_wake{linkage, false, "vulkan_lazy_worker_wake",
+    // at once. On by default: same FPS, fewer wakes and less power (BotW).
+    SwitchableSetting<bool> vulkan_lazy_worker_wake{linkage, true, "vulkan_lazy_worker_wake",
                                                     Category::RendererAdvanced};
     // Eden Duo: HostTiming runs at VeryHigh (Android nice -8) while the CPU cores, GPU and
     // VulkanWorker run at Critical (nice -16). When the big cores are saturated (Skyrim: all five at
@@ -749,7 +750,8 @@ struct Values {
     // image as it was before the pass. On: VK_EXT_attachment_feedback_loop_dynamic_state is enabled
     // and such draws are announced, so Turnip renders just those passes in system memory (as Peanuts
     // Native does for Breath of the Wild). Read when the Vulkan device is created, so per game.
-    SwitchableSetting<bool> vulkan_feedback_loop_sysmem{linkage, false, "vulkan_feedback_loop_sysmem",
+    // On by default: fixed BotW's shrine fog and touches only those passes.
+    SwitchableSetting<bool> vulkan_feedback_loop_sysmem{linkage, true, "vulkan_feedback_loop_sysmem",
                                                         Category::RendererAdvanced};
 
     SwitchableSetting<bool> barrier_feedback_loops{linkage, true, "barrier_feedback_loops",
