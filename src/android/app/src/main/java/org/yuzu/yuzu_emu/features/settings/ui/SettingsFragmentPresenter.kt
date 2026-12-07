@@ -570,6 +570,23 @@ class SettingsFragmentPresenter(
             add(IntSetting.RENDERER_SAMPLE_SHADING.key)
 
             add(HeaderSetting(R.string.turnip_experiments))
+            add(
+                RunnableSetting(
+                    titleId = R.string.recommended_settings,
+                    descriptionString = org.yuzu.yuzu_emu.duo.RecommendedSettings.description(
+                        context,
+                        settingsViewModel.game
+                    ),
+                    isRunnable = true
+                ) {
+                    activity?.let { host ->
+                        org.yuzu.yuzu_emu.duo.RecommendedSettings.confirmAndApply(
+                            host,
+                            settingsViewModel.game
+                        ) { settingsViewModel.setReloadListAndNotifyDataset(true) }
+                    }
+                }
+            )
 
             add(BooleanSetting.TURNIP_EXP_QUERY_SYNC.key)
             add(BooleanSetting.TURNIP_EXP_CONDITIONAL_RENDERING.key)
