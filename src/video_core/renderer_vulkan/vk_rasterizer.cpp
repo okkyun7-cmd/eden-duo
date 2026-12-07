@@ -1012,6 +1012,13 @@ void RasterizerVulkan::WaitForIdle() {
 
 void RasterizerVulkan::FragmentBarrier() {
     // We already put barriers when a render pass finishes
+    if (Settings::values.defer_fragment_barrier.GetValue() && scheduler.IsRenderPassActive()) {
+        // Eden Duo: the barrier only matters to a later draw of this pass that samples one of its
+        // attachments (GraphicsPipeline::ConfigureImpl ends the pass then); every other draw can
+        // stay in the pass. BotW issued ~120 per frame, each ending a pass of 1-2 draws.
+        scheduler.DeferFragmentBarrier();
+        return;
+    }
     scheduler.RequestOutsideRenderPassOperationContext();
 }
 

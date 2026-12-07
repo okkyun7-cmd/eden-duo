@@ -84,6 +84,16 @@ public:
         return state.renderpass != VK_NULL_HANDLE;
     }
 
+    /// Eden Duo (defer_fragment_barrier): a guest fragment barrier inside a render pass waits
+    /// until a draw samples an attachment of that pass; ending the pass for any reason clears it,
+    /// since the end of a render pass already carries the barrier.
+    void DeferFragmentBarrier() {
+        fragment_barrier_pending = true;
+    }
+    bool IsFragmentBarrierPending() const {
+        return fragment_barrier_pending;
+    }
+
     /// Update the pipeline to the current execution context.
     bool UpdateGraphicsPipeline(GraphicsPipeline* pipeline);
 
@@ -204,6 +214,7 @@ private:
     /// (caller file:line, a framebuffer change or a submit) and logs the counts every 5 s.
     void NoteRenderPassSplit(const char* where, u32 line);
     bool split_log{};
+    bool fragment_barrier_pending{};
     std::mutex split_mutex;
     std::map<std::pair<std::string, u32>, u64> split_counts;
     std::chrono::steady_clock::time_point split_last{};

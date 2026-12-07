@@ -42,7 +42,8 @@ object RecommendedSettings {
         BooleanSetting.CPU_IDLE_SPIN,
         BooleanSetting.VULKAN_LAZY_WORKER_WAKE,
         BooleanSetting.HOST_TIMING_HIGH_PRIORITY,
-        BooleanSetting.VULKAN_FEEDBACK_LOOP_SYSMEM
+        BooleanSetting.VULKAN_FEEDBACK_LOOP_SYSMEM,
+        BooleanSetting.DEFER_FRAGMENT_BARRIER
     )
 
     private class Preset(

@@ -744,6 +744,12 @@ struct Values {
     // runs at Critical too. Applied when emulation starts, so per game. Off by default.
     SwitchableSetting<bool> host_timing_high_priority{linkage, false, "host_timing_high_priority",
                                                       Category::RendererAdvanced};
+    // Eden Duo: the guest's fragment barrier (texture barrier) ended the Vulkan render pass every
+    // time; BotW sends ~120 a frame, a quarter of its ~430 passes, most of one draw. On: inside a
+    // pass it waits until a draw samples an attachment of that pass and ends the pass only then.
+    // Off by default, per game.
+    SwitchableSetting<bool> defer_fragment_barrier{linkage, false, "defer_fragment_barrier",
+                                                   Category::RendererAdvanced};
     // Eden Duo: a draw that samples an image its own render pass draws into (decals reading the
     // G-buffer they write) is a feedback loop. Vulkan leaves it undefined unless announced; a tiling
     // driver (Turnip -auto/-mixed) that renders the pass in tile memory (GMEM) gives the draw the

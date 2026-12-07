@@ -1023,6 +1023,13 @@ abstract class SettingsItem(
             )
             put(
                 SwitchSetting(
+                    BooleanSetting.DEFER_FRAGMENT_BARRIER,
+                    titleId = R.string.defer_fragment_barrier,
+                    descriptionId = R.string.defer_fragment_barrier_description
+                )
+            )
+            put(
+                SwitchSetting(
                     BooleanSetting.ENABLE_BUFFER_HISTORY,
                     titleId = R.string.enable_buffer_history,
                     descriptionId = R.string.enable_buffer_history_description

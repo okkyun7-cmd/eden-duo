@@ -584,11 +584,21 @@ bool GraphicsPipeline::ConfigureImpl(bool is_indexed) {
     texture_cache.UpdateRenderTargets(false);
     texture_cache.CheckFeedbackLoop(std::span<const VideoCommon::ImageViewInOut>{views.data(),
                                                                                  views.size()});
-    if (device.IsExtAttachmentFeedbackLoopDynamicStateSupported()) {
+    const bool fragment_barrier_pending = scheduler.IsFragmentBarrierPending();
+    const bool announce_loops = device.IsExtAttachmentFeedbackLoopDynamicStateSupported();
+    u32 loops = 0;
+    if (fragment_barrier_pending || announce_loops) {
+        loops = texture_cache.FeedbackLoopAspects(
+            std::span<const VideoCommon::ImageViewInOut>{views.data(), views.size()});
+    }
+    if (fragment_barrier_pending && loops != 0) {
+        // Eden Duo (defer_fragment_barrier): this draw samples what the pass drew before the
+        // guest's fragment barrier, so the pass ends here (its end carries the barrier).
+        scheduler.RequestOutsideRenderPassOperationContext();
+    }
+    if (announce_loops) {
         // Eden Duo: announce draws that sample an attachment of their own pass, so a tiling
         // driver renders that pass in system memory. Depth only when the draw writes depth.
-        const u32 loops = texture_cache.FeedbackLoopAspects(
-            std::span<const VideoCommon::ImageViewInOut>{views.data(), views.size()});
         VkImageAspectFlags aspects = 0;
         if (loops & 1u) {
             aspects |= VK_IMAGE_ASPECT_COLOR_BIT;

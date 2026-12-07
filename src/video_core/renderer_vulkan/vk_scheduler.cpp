@@ -475,6 +475,7 @@ void Scheduler::EndRenderPass()
         if (!state.renderpass) {
             return;
         }
+        fragment_barrier_pending = false;
 
         query_cache->CounterClose(VideoCommon::QueryType::StreamingByteCount);
 
