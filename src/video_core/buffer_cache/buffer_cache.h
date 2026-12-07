@@ -1866,8 +1866,66 @@ void BufferCache<P>::MappedUploadMemory([[maybe_unused]] Buffer& buffer,
             copy.src_offset += upload_staging.offset;
         }
         const bool can_reorder = runtime.CanReorderUpload(buffer, copies);
+        if (!can_reorder) {
+            u64 bytes = 0;
+            for (const BufferCopy& copy : copies) {
+                bytes += copy.size;
+            }
+            NoteOrderedUpload(false, buffer.CpuAddr() + copies.front().dst_offset, bytes,
+                              buffer.SizeBytes());
+        }
         runtime.CopyBuffer(buffer, upload_staging.buffer, copies, true, can_reorder);
     }
+}
+
+template <class P>
+void BufferCache<P>::NoteOrderedUpload(bool inline_path, DAddr addr, u64 copy_bytes,
+                                       u64 buffer_bytes) {
+    auto& s = ordered_upload_stats;
+    if (!s.init) {
+        s.init = true;
+        s.on = Settings::values.turnip_autotune_log.GetValue();
+        s.last = std::chrono::steady_clock::now();
+    }
+    if (!s.on) {
+        return;
+    }
+    const auto bucket = [](u64 n) -> size_t {
+        return n <= 256 ? 0 : n <= 4096 ? 1 : n <= 65536 ? 2 : n <= 1048576 ? 3 : 4;
+    };
+    const bool gpu_written = IsRegionGpuModified(addr, std::max<u64>(copy_bytes, 1));
+    ++s.calls[inline_path ? 1 : 0][gpu_written ? 1 : 0][bucket(copy_bytes)];
+    s.bytes[inline_path ? 1 : 0] += copy_bytes;
+    ++s.buffer_size[bucket(buffer_bytes)];
+    const auto now = std::chrono::steady_clock::now();
+    if (now - s.last < std::chrono::seconds{5}) {
+        return;
+    }
+    static constexpr std::array<const char*, 5> sizes{"<=256B", "<=4KB", "<=64KB", "<=1MB", ">1MB"};
+    const double secs = std::chrono::duration<double>(now - s.last).count();
+    for (size_t path = 0; path < 2; ++path) {
+        for (size_t gpu = 0; gpu < 2; ++gpu) {
+            const auto& c = s.calls[path][gpu];
+            const u64 total = c[0] + c[1] + c[2] + c[3] + c[4];
+            if (total == 0) {
+                continue;
+            }
+            LOG_INFO(HW_GPU,
+                     "[upload-split] {:.1f} s {} {}: {} (copy {} {} / {} {} / {} {} / {} {} / {} {})",
+                     secs, path ? "inline" : "mapped", gpu ? "gpu-written" : "cpu-only", total,
+                     sizes[0], c[0], sizes[1], c[1], sizes[2], c[2], sizes[3], c[3], sizes[4],
+                     c[4]);
+        }
+    }
+    LOG_INFO(HW_GPU,
+             "[upload-split] bytes mapped {} inline {}; target buffer size {} {} / {} {} / {} {} / "
+             "{} {} / {} {}",
+             s.bytes[0], s.bytes[1], sizes[0], s.buffer_size[0], sizes[1], s.buffer_size[1],
+             sizes[2], s.buffer_size[2], sizes[3], s.buffer_size[3], sizes[4], s.buffer_size[4]);
+    s.calls = {};
+    s.bytes = {};
+    s.buffer_size = {};
+    s.last = now;
 }
 
 template <class P>
@@ -1908,6 +1966,9 @@ void BufferCache<P>::InlineMemoryImplementation(DAddr dest_address, size_t copy_
         u8* const src_pointer = upload_staging.mapped_span.data();
         std::memcpy(src_pointer, inlined_buffer.data(), copy_size);
         const bool can_reorder = runtime.CanReorderUpload(buffer, copies);
+        if (!can_reorder) {
+            NoteOrderedUpload(true, dest_address, copy_size, buffer.SizeBytes());
+        }
         runtime.CopyBuffer(buffer, upload_staging.buffer, copies, true, can_reorder);
     } else {
         buffer.ImmediateUpload(buffer.Offset(dest_address), inlined_buffer.first(copy_size));

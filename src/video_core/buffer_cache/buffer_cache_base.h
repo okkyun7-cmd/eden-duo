@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <bit>
 #include <functional>
 #include <memory>
@@ -506,6 +507,20 @@ private:
 
     void InlineMemoryImplementation(DAddr dest_address, size_t copy_size,
                                     std::span<const u8> inlined_buffer);
+
+    /// Eden Duo diagnostics (turnip_autotune_log): counts uploads that cannot be reordered ahead
+    /// of the draws already recorded (each ends the render pass), by path, whether the target was
+    /// written by the GPU, copy size and buffer size, and logs them every 5 s as [upload-split].
+    void NoteOrderedUpload(bool inline_path, DAddr addr, u64 copy_bytes, u64 buffer_bytes);
+    struct OrderedUploadStats {
+        bool init{};
+        bool on{};
+        // [path: 0 mapped, 1 inline][gpu written][copy size bucket]
+        std::array<std::array<std::array<u64, 5>, 2>, 2> calls{};
+        std::array<u64, 2> bytes{};
+        std::array<u64, 5> buffer_size{};
+        std::chrono::steady_clock::time_point last{};
+    } ordered_upload_stats;
 
     Tegra::MaxwellDeviceMemoryManager& device_memory;
 
