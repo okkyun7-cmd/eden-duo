@@ -1892,7 +1892,7 @@ void BufferCache<P>::MappedUploadMemory([[maybe_unused]] Buffer& buffer,
             copy.src_offset += upload_staging.offset;
         }
         const bool can_reorder = runtime.CanReorderUpload(buffer, copies);
-        if (!can_reorder) {
+        if (!can_reorder && OrderedUploadLogOn()) {
             u64 bytes = 0;
             for (const BufferCopy& copy : copies) {
                 bytes += copy.size;
@@ -1905,17 +1905,23 @@ void BufferCache<P>::MappedUploadMemory([[maybe_unused]] Buffer& buffer,
 }
 
 template <class P>
-void BufferCache<P>::NoteOrderedUpload(bool inline_path, DAddr addr, u64 copy_bytes,
-                                       u64 buffer_bytes) {
+bool BufferCache<P>::OrderedUploadLogOn() {
     auto& s = ordered_upload_stats;
     if (!s.init) {
         s.init = true;
         s.on = Settings::values.turnip_autotune_log.GetValue();
         s.last = std::chrono::steady_clock::now();
     }
-    if (!s.on) {
+    return s.on;
+}
+
+template <class P>
+void BufferCache<P>::NoteOrderedUpload(bool inline_path, DAddr addr, u64 copy_bytes,
+                                       u64 buffer_bytes) {
+    if (!OrderedUploadLogOn()) {
         return;
     }
+    auto& s = ordered_upload_stats;
     const auto bucket = [](u64 n) -> size_t {
         return n <= 256 ? 0 : n <= 4096 ? 1 : n <= 65536 ? 2 : n <= 1048576 ? 3 : 4;
     };

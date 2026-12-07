@@ -517,6 +517,8 @@ private:
     /// Eden Duo diagnostics (turnip_autotune_log): counts uploads that cannot be reordered ahead
     /// of the draws already recorded (each ends the render pass), by path, whether the target was
     /// written by the GPU, copy size and buffer size, and logs them every 5 s as [upload-split].
+    /// Whether [upload-split] is logged (turnip_autotune_log), read once.
+    [[nodiscard]] bool OrderedUploadLogOn();
     void NoteOrderedUpload(bool inline_path, DAddr addr, u64 copy_bytes, u64 buffer_bytes);
     struct OrderedUploadStats {
         bool init{};
