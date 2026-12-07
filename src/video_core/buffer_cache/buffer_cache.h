@@ -953,10 +953,15 @@ void BufferCache<P>::BindHostGraphicsUniformBuffer(size_t stage, u32 index, u32 
     // Uniform data rewritten by the CPU between draws would need a transfer copy into the cached
     // buffer, which ends the current render pass. Read it from the stream buffer instead.
     static constexpr u32 MAX_STREAMED_UNIFORM_BYTES = static_cast<u32>(16_KiB);
+    // Eden Duo (stream_large_uniform_buffers): up to 64 KiB, the size BotW binds while it rewrites
+    // one 4 KiB page between draws (~220 render passes a frame ended by the copy otherwise).
+    const u32 max_streamed_uniform_bytes =
+        Settings::values.stream_large_uniform_buffers.GetValue() ? static_cast<u32>(64_KiB)
+                                                                 : MAX_STREAMED_UNIFORM_BYTES;
     const bool use_fast_buffer = needs_alignment_stream
         || (has_host_buffer && !memory_tracker.IsRegionGpuModified(device_addr, size)
             && (size <= channel_state->uniform_buffer_skip_cache_size
-                || (size <= MAX_STREAMED_UNIFORM_BYTES
+                || (size <= max_streamed_uniform_bytes
                     && memory_tracker.IsRegionCpuModified(device_addr, size))));
     if (use_fast_buffer) {
         if constexpr (IS_OPENGL) {

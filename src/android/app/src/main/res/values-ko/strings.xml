@@ -394,6 +394,8 @@
     <string name="vulkan_feedback_loop_sysmem_description">렌더 패스가 그리고 있는 이미지를 같은 패스 안에서 다시 읽는 그리기(예: 야생의 숨결의 데칼)를 GPU 드라이버에 알립니다. 그러면 Turnip -auto/-mixed가 그 패스만 타일 메모리 없이 직접 그려서, 깨지거나 예전 화면이 남아 보이는 표면을 고칠 수 있습니다. Turnip 일반판은 원래 모든 패스를 이렇게 그립니다. 해당 패스에서 GPU 시간이 조금 늘 수 있습니다. 게임을 시작할 때 적용됩니다. 게임별로 설정할 수 있습니다. 기본값은 켜짐입니다.</string>
     <string name="defer_fragment_barrier">프래그먼트 배리어에서 패스 유지</string>
     <string name="defer_fragment_barrier_description">실험 기능. 게임이 보내는 프래그먼트(텍스처) 배리어와 그 뒤에 오는 GPU 대기(wait-for-idle)가 와도 렌더 패스를 바로 끝내지 않고(대기는 패스가 끝날 때 기록), 이후 그리기가 그 패스에서 그리는 이미지를 읽을 때만 끝냅니다. 렌더 패스가 줄어 프레임당 CPU 일이 줄어듭니다(야생의 숨결은 프레임당 약 120번 보냄). 효과가 예전 화면으로 보이거나 깜빡이면 끄세요. 게임별로 설정할 수 있습니다. 기본값은 꺼짐입니다.</string>
+    <string name="stream_large_uniform_buffers">64KB 유니폼 버퍼 스트리밍</string>
+    <string name="stream_large_uniform_buffers_description">실험 기능. 게임 CPU가 바꾼 유니폼 버퍼를 16KB가 아니라 64KB까지 스트림 버퍼에서 바로 읽게 해서, 그리기 사이에 버퍼를 고쳐 써도 복사 때문에 렌더 패스를 끝내지 않습니다(야생의 숨결: 프레임당 약 220개). 대신 그런 버퍼를 묶을 때마다 전체를 복사해 CPU 시간이 들 수 있으니, 켜고 끄며 프레임을 비교해 보세요. 게임별로 설정할 수 있습니다. 기본값은 꺼짐입니다.</string>
     <string name="recommended_settings">추천 설정 적용</string>
     <string name="recommended_settings_apply">적용</string>
     <string name="recommended_settings_done">추천 설정을 적용했습니다</string>

@@ -48,6 +48,7 @@ enum class BooleanSetting(override val key: String) : AbstractBooleanSetting {
     HOST_TIMING_HIGH_PRIORITY("host_timing_high_priority"),
     VULKAN_FEEDBACK_LOOP_SYSMEM("vulkan_feedback_loop_sysmem"),
     DEFER_FRAGMENT_BARRIER("defer_fragment_barrier"),
+    STREAM_LARGE_UNIFORM_BUFFERS("stream_large_uniform_buffers"),
     ENABLE_BUFFER_HISTORY("enable_buffer_history"),
     USE_OPTIMIZED_VERTEX_BUFFERS("use_optimized_vertex_buffers"),
     SYNC_MEMORY_OPERATIONS("sync_memory_operations"),

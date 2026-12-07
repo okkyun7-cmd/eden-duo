@@ -43,7 +43,8 @@ object RecommendedSettings {
         BooleanSetting.VULKAN_LAZY_WORKER_WAKE,
         BooleanSetting.HOST_TIMING_HIGH_PRIORITY,
         BooleanSetting.VULKAN_FEEDBACK_LOOP_SYSMEM,
-        BooleanSetting.DEFER_FRAGMENT_BARRIER
+        BooleanSetting.DEFER_FRAGMENT_BARRIER,
+        BooleanSetting.STREAM_LARGE_UNIFORM_BUFFERS
     )
 
     private class Preset(

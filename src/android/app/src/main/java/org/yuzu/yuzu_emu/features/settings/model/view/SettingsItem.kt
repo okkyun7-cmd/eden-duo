@@ -1030,6 +1030,13 @@ abstract class SettingsItem(
             )
             put(
                 SwitchSetting(
+                    BooleanSetting.STREAM_LARGE_UNIFORM_BUFFERS,
+                    titleId = R.string.stream_large_uniform_buffers,
+                    descriptionId = R.string.stream_large_uniform_buffers_description
+                )
+            )
+            put(
+                SwitchSetting(
                     BooleanSetting.ENABLE_BUFFER_HISTORY,
                     titleId = R.string.enable_buffer_history,
                     descriptionId = R.string.enable_buffer_history_description

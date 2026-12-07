@@ -750,6 +750,12 @@ struct Values {
     // Off by default, per game.
     SwitchableSetting<bool> defer_fragment_barrier{linkage, false, "defer_fragment_barrier",
                                                    Category::RendererAdvanced};
+    // Eden Duo: uniform buffers the CPU changed are read from the stream buffer up to 64 KiB
+    // instead of 16 KiB, so a rewrite between draws does not end the render pass for a copy into
+    // the cached buffer. Each bind of such a buffer copies all of it. Off by default, per game.
+    SwitchableSetting<bool> stream_large_uniform_buffers{linkage, false,
+                                                         "stream_large_uniform_buffers",
+                                                         Category::RendererAdvanced};
     // Eden Duo: a draw that samples an image its own render pass draws into (decals reading the
     // G-buffer they write) is a feedback loop. Vulkan leaves it undefined unless announced; a tiling
     // driver (Turnip -auto/-mixed) that renders the pass in tile memory (GMEM) gives the draw the

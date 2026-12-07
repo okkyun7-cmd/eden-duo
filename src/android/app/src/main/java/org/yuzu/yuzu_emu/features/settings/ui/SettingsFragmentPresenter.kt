@@ -608,6 +608,7 @@ class SettingsFragmentPresenter(
             add(BooleanSetting.HOST_TIMING_HIGH_PRIORITY.key)
             add(BooleanSetting.VULKAN_FEEDBACK_LOOP_SYSMEM.key)
             add(BooleanSetting.DEFER_FRAGMENT_BARRIER.key)
+            add(BooleanSetting.STREAM_LARGE_UNIFORM_BUFFERS.key)
 
             add(HeaderSetting(R.string.display))
 
