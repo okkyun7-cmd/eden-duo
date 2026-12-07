@@ -177,5 +177,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <!-- Eden Duo: lets simpleperf profile this release build from adb shell (no root);
+             it changes nothing else. -->
+        <profileable android:shell="true" tools:targetApi="29" />
     </application>
 </manifest>

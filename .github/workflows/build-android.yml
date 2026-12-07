@@ -128,3 +128,14 @@ jobs:
           name: EdenDuo-apk
           path: src/android/app/build/outputs/apk/mainline/release/*.apk
           if-no-files-found: error
+
+      # Eden Duo: the native library before Gradle strips it, so simpleperf reports can name
+      # functions (python binary_cache_builder.py -lib <folder with this .so>).
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EdenDuo-symbols
+          path: |
+            src/android/app/build/intermediates/merged_native_libs/**/arm64-v8a/libyuzu-android.so
+            src/android/app/build/intermediates/cxx/**/arm64-v8a/libyuzu-android.so
+          if-no-files-found: warn
+          retention-days: 14
