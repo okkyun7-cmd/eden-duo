@@ -94,6 +94,15 @@ public:
         return fragment_barrier_pending;
     }
 
+    /// Eden Duo (defer_fragment_barrier): a guest wait-for-idle inside a render pass is recorded
+    /// right after that pass ends instead of ending it; draws that sample an attachment of the
+    /// pass still end it first (the wait also marks the fragment barrier pending).
+    void DeferWaitForIdle(VkEvent event, VkPipelineStageFlags flags) {
+        pending_wfi_event = event;
+        pending_wfi_flags |= flags;
+        fragment_barrier_pending = true;
+    }
+
     /// Update the pipeline to the current execution context.
     bool UpdateGraphicsPipeline(GraphicsPipeline* pipeline);
 
@@ -215,6 +224,8 @@ private:
     void NoteRenderPassSplit(const char* where, u32 line);
     bool split_log{};
     bool fragment_barrier_pending{};
+    VkEvent pending_wfi_event{};
+    VkPipelineStageFlags pending_wfi_flags{};
     std::mutex split_mutex;
     std::map<std::pair<std::string, u32>, u64> split_counts;
     std::chrono::steady_clock::time_point split_last{};

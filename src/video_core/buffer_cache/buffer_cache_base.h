@@ -14,6 +14,8 @@
 #include <memory>
 #include <mutex>
 #include <numeric>
+#include <map>
+#include <source_location>
 #include <span>
 #include <vector>
 
@@ -469,7 +471,8 @@ private:
 
     void TouchBuffer(Buffer& buffer, BufferId buffer_id) noexcept;
 
-    bool SynchronizeBuffer(Buffer& buffer, DAddr device_addr, u32 size);
+    bool SynchronizeBuffer(Buffer& buffer, DAddr device_addr, u32 size,
+                           std::source_location caller = std::source_location::current());
 
     void UploadMemory(Buffer& buffer, u64 total_size_bytes, u64 largest_copy,
                       std::span<BufferCopy> copies);
@@ -520,7 +523,11 @@ private:
         std::array<u64, 2> bytes{};
         std::array<u64, 5> buffer_size{};
         std::chrono::steady_clock::time_point last{};
+        // SynchronizeBuffer caller line -> {calls, bytes bound by that caller}
+        std::map<u32, std::pair<u64, u64>> by_caller;
     } ordered_upload_stats;
+    u32 sync_caller_line{};
+    u32 sync_bound_size{};
 
     Tegra::MaxwellDeviceMemoryManager& device_memory;
 

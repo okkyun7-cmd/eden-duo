@@ -1744,7 +1744,10 @@ void BufferCache<P>::TouchBuffer(Buffer& buffer, BufferId buffer_id) noexcept {
 }
 
 template <class P>
-bool BufferCache<P>::SynchronizeBuffer(Buffer& buffer, DAddr device_addr, u32 size) {
+bool BufferCache<P>::SynchronizeBuffer(Buffer& buffer, DAddr device_addr, u32 size,
+                                       std::source_location caller) {
+    sync_caller_line = caller.line();
+    sync_bound_size = size;
 #ifdef __ANDROID__
     const bool use_optimized_vertex_buffers = Settings::values.use_optimized_vertex_buffers.GetValue();
 #else
@@ -1897,6 +1900,11 @@ void BufferCache<P>::NoteOrderedUpload(bool inline_path, DAddr addr, u64 copy_by
     ++s.calls[inline_path ? 1 : 0][gpu_written ? 1 : 0][bucket(copy_bytes)];
     s.bytes[inline_path ? 1 : 0] += copy_bytes;
     ++s.buffer_size[bucket(buffer_bytes)];
+    if (!inline_path) {
+        auto& entry = s.by_caller[sync_caller_line];
+        ++entry.first;
+        entry.second += sync_bound_size;
+    }
     const auto now = std::chrono::steady_clock::now();
     if (now - s.last < std::chrono::seconds{5}) {
         return;
@@ -1922,9 +1930,15 @@ void BufferCache<P>::NoteOrderedUpload(bool inline_path, DAddr addr, u64 copy_by
              "{} {} / {} {}",
              s.bytes[0], s.bytes[1], sizes[0], s.buffer_size[0], sizes[1], s.buffer_size[1],
              sizes[2], s.buffer_size[2], sizes[3], s.buffer_size[3], sizes[4], s.buffer_size[4]);
+    for (const auto& [line, entry] : s.by_caller) {
+        LOG_INFO(HW_GPU, "[upload-split] buffer_cache.h:{} (SynchronizeBuffer caller): {} calls, "
+                         "average bound size {} B",
+                 line, entry.first, entry.first ? entry.second / entry.first : 0);
+    }
     s.calls = {};
     s.bytes = {};
     s.buffer_size = {};
+    s.by_caller.clear();
     s.last = now;
 }
 

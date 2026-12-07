@@ -1002,6 +1002,13 @@ void RasterizerVulkan::WaitForIdle() {
 
     query_cache.NotifyWFI();
 
+    if (Settings::values.defer_fragment_barrier.GetValue() && scheduler.IsRenderPassActive()) {
+        // Eden Duo: BotW sends a wait-for-idle right after each fragment barrier (~120 a frame);
+        // the wait is recorded when this pass ends, so draws in between stay in the pass.
+        scheduler.DeferWaitForIdle(*wfi_event, flags);
+        fence_manager.SignalOrdering();
+        return;
+    }
     scheduler.RequestOutsideRenderPassOperationContext();
     scheduler.Record([event = *wfi_event, flags](vk::CommandBuffer cmdbuf) {
         cmdbuf.SetEvent(event, flags);
