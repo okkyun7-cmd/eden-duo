@@ -592,7 +592,6 @@ class SettingsFragmentPresenter(
             add(BooleanSetting.TURNIP_EXP_CONDITIONAL_RENDERING.key)
             add(BooleanSetting.TURNIP_EXP_TIMELINE_SEMAPHORE.key)
             add(BooleanSetting.EXP_GPU_THREAD_PERFORMANCE_CORES.key)
-            add(BooleanSetting.EXP_SHADER_WORKERS_EFFICIENCY.key)
             add(BooleanSetting.TURNIP_TEXFAST.key)
             add(BooleanSetting.TURNIP_MIXED_RULES.key)
             add(BooleanSetting.TURNIP_BATCH_CLEARS.key)
@@ -607,8 +606,6 @@ class SettingsFragmentPresenter(
             add(BooleanSetting.VULKAN_LAZY_WORKER_WAKE.key)
             add(BooleanSetting.HOST_TIMING_HIGH_PRIORITY.key)
             add(BooleanSetting.VULKAN_FEEDBACK_LOOP_SYSMEM.key)
-            add(BooleanSetting.DEFER_FRAGMENT_BARRIER.key)
-            add(BooleanSetting.STREAM_LARGE_UNIFORM_BUFFERS.key)
 
             add(HeaderSetting(R.string.display))
 

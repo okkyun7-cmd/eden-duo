@@ -678,11 +678,6 @@ struct Values {
     // Driver independent; read when the GPU thread starts (game launch).
     SwitchableSetting<bool> exp_gpu_thread_performance_cores{
         linkage, true, "exp_gpu_thread_performance_cores", Category::RendererAdvanced};
-    // Eden Duo: pins the Vulkan pipeline (shader) compile workers to the efficiency cores so
-    // they never take a performance core from the emulation threads. Without it they run at low
-    // priority on any core. Read when the pipeline cache is created (game launch).
-    SwitchableSetting<bool> exp_shader_workers_efficiency{
-        linkage, false, "exp_shader_workers_efficiency", Category::RendererAdvanced};
     // Turnip Duo v7.6+ "texfast" (no anisotropy, nearest mip, +LOD bias). The driver reads
     // TU_Z_TEXFAST once per process, so this is global only and applies after an app restart.
     // true = driver default (on); false exports TU_Z_TEXFAST=0 at app start.
@@ -744,18 +739,6 @@ struct Values {
     // runs at Critical too. Applied when emulation starts, so per game. Off by default.
     SwitchableSetting<bool> host_timing_high_priority{linkage, false, "host_timing_high_priority",
                                                       Category::RendererAdvanced};
-    // Eden Duo: the guest's fragment barrier (texture barrier) ended the Vulkan render pass every
-    // time; BotW sends ~120 a frame, a quarter of its ~430 passes, most of one draw. On: inside a
-    // pass it waits until a draw samples an attachment of that pass and ends the pass only then.
-    // Off by default, per game.
-    SwitchableSetting<bool> defer_fragment_barrier{linkage, false, "defer_fragment_barrier",
-                                                   Category::RendererAdvanced};
-    // Eden Duo: uniform buffers the CPU changed are read from the stream buffer up to 64 KiB
-    // instead of 16 KiB, so a rewrite between draws does not end the render pass for a copy into
-    // the cached buffer. Each bind of such a buffer copies all of it. Off by default, per game.
-    SwitchableSetting<bool> stream_large_uniform_buffers{linkage, false,
-                                                         "stream_large_uniform_buffers",
-                                                         Category::RendererAdvanced};
     // Eden Duo: a draw that samples an image its own render pass draws into (decals reading the
     // G-buffer they write) is a feedback loop. Vulkan leaves it undefined unless announced; a tiling
     // driver (Turnip -auto/-mixed) that renders the pass in tile memory (GMEM) gives the draw the

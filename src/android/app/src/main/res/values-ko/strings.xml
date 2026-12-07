@@ -392,10 +392,6 @@
     <string name="vulkan_lazy_worker_wake_description">GPU 스레드가 그리기 명령을 넘길 때마다(안드로이드에서는 그리기 4번마다) Vulkan 작업 스레드를 깨우지 않고, 쉬고 있는 작업 스레드는 넘긴 묶음이 8개 쌓였을 때 깨웁니다. 제출, 화면 표시, 대기 때는 바로 깨웁니다. GPU 스레드가 꽉 찬 게임(예: 야생의 숨결)에서 깨우기 비용이 줄어 프레임이 오를 수 있지만, GPU가 일을 조금 늦게 받습니다. 게임별로 설정할 수 있습니다. 기본값은 켜짐입니다.</string>
     <string name="vulkan_feedback_loop_sysmem">피드백 루프 패스 직접 그리기</string>
     <string name="vulkan_feedback_loop_sysmem_description">렌더 패스가 그리고 있는 이미지를 같은 패스 안에서 다시 읽는 그리기(예: 야생의 숨결의 데칼)를 GPU 드라이버에 알립니다. 그러면 Turnip -auto/-mixed가 그 패스만 타일 메모리 없이 직접 그려서, 깨지거나 예전 화면이 남아 보이는 표면을 고칠 수 있습니다. Turnip 일반판은 원래 모든 패스를 이렇게 그립니다. 해당 패스에서 GPU 시간이 조금 늘 수 있습니다. 게임을 시작할 때 적용됩니다. 게임별로 설정할 수 있습니다. 기본값은 켜짐입니다.</string>
-    <string name="defer_fragment_barrier">프래그먼트 배리어에서 패스 유지</string>
-    <string name="defer_fragment_barrier_description">실험 기능. 게임이 보내는 프래그먼트(텍스처) 배리어와 그 뒤에 오는 GPU 대기(wait-for-idle)가 와도 렌더 패스를 바로 끝내지 않고(대기는 패스가 끝날 때 기록), 이후 그리기가 그 패스에서 그리는 이미지를 읽을 때만 끝냅니다. 렌더 패스가 줄어 프레임당 CPU 일이 줄어듭니다(야생의 숨결은 프레임당 약 120번 보냄). 효과가 예전 화면으로 보이거나 깜빡이면 끄세요. 게임별로 설정할 수 있습니다. 기본값은 꺼짐입니다.</string>
-    <string name="stream_large_uniform_buffers">64KB 유니폼 버퍼 스트리밍</string>
-    <string name="stream_large_uniform_buffers_description">실험 기능. 게임 CPU가 바꾼 유니폼 버퍼를 16KB가 아니라 64KB까지 스트림 버퍼에서 바로 읽게 해서, 그리기 사이에 버퍼를 고쳐 써도 복사 때문에 렌더 패스를 끝내지 않습니다(야생의 숨결: 프레임당 약 220개). 대신 그런 버퍼를 묶을 때마다 전체를 복사해 CPU 시간이 들 수 있으니, 켜고 끄며 프레임을 비교해 보세요. 게임별로 설정할 수 있습니다. 기본값은 꺼짐입니다.</string>
     <string name="recommended_settings">추천 설정 적용</string>
     <string name="recommended_settings_apply">적용</string>
     <string name="recommended_settings_done">추천 설정을 적용했습니다</string>
@@ -416,8 +412,6 @@
     <string name="turnip_texfast_description">Turnip Duo v7.6 이상. 켜짐(드라이버 기본값): 비등방성 필터를 끄고 밉맵을 nearest로, LOD bias를 높여 텍스처가 많은 장면의 프레임을 올립니다. 대신 먼 텍스처가 흐려집니다. 끄면 TU_Z_TEXFAST=0을 설정해 원래 텍스처 화질로 돌아갑니다. 모든 게임에 적용되며 앱을 다시 시작해야 반영됩니다.</string>
     <string name="turnip_exp_timeline_semaphore_description">Turnip 전용. 펜스와 대기 스레드 대신 타임라인 세마포어로 GPU 완료를 기다려 CPU 부담을 조금 줄입니다. 다음 게임 실행부터 적용됩니다. KGSL 펜스 수정이 없는 드라이버에서는 GPU가 멈출 수 있습니다.</string>
     <string name="exp_gpu_thread_performance_cores">GPU 스레드 성능 코어 배치</string>
-    <string name="exp_shader_workers_efficiency">셰이더 컴파일 스레드 효율 코어 배치</string>
-    <string name="exp_shader_workers_efficiency_description">모든 드라이버에 적용. 셰이더(파이프라인) 컴파일 스레드를 효율 코어에 고정해, 새 효과를 컴파일하는 동안에도 에뮬레이션 스레드가 성능 코어를 빼앗기지 않게 합니다. 새 셰이더를 컴파일할 때의 끊김이 줄 수 있지만 컴파일이 느려져 새 효과가 늦게 보일 수 있습니다. 끄면 낮은 우선순위로 모든 코어에서 돕니다. 다음 게임 실행부터 적용됩니다.</string>
     <string name="exp_gpu_thread_performance_cores_description">모든 드라이버에 적용. GPU 명령 처리 스레드를 다른 핵심 스레드처럼 ADPF 성능 부스트 대상에 넣고, ADPF가 없으면 성능 코어에 고정합니다. CPU 병목인 무거운 장면에서 프레임 드랍이 줄 수 있지만, ADPF가 없는 기기에서는 성능 코어 경쟁으로 오히려 느려질 수 있습니다. 다음 게임 실행부터 적용됩니다.</string>
     <string name="skip_cpu_inner_invalidation">CPU 내부 무효화 건너뛰기</string>
     <string name="skip_cpu_inner_invalidation_description">메모리 업데이트 시 일부 CPU 측 캐시 무효화를 건너뛰어 CPU 사용량을 줄이고 성능을 향상시킵니다. 일부 게임에서 오류 또는 충돌을 일으킬 수 있습니다.</string>

@@ -918,13 +918,6 @@ abstract class SettingsItem(
             )
             put(
                 SwitchSetting(
-                    BooleanSetting.EXP_SHADER_WORKERS_EFFICIENCY,
-                    titleId = R.string.exp_shader_workers_efficiency,
-                    descriptionId = R.string.exp_shader_workers_efficiency_description
-                )
-            )
-            put(
-                SwitchSetting(
                     BooleanSetting.TURNIP_TEXFAST,
                     titleId = R.string.turnip_texfast,
                     descriptionId = R.string.turnip_texfast_description
@@ -1019,20 +1012,6 @@ abstract class SettingsItem(
                     BooleanSetting.VULKAN_FEEDBACK_LOOP_SYSMEM,
                     titleId = R.string.vulkan_feedback_loop_sysmem,
                     descriptionId = R.string.vulkan_feedback_loop_sysmem_description
-                )
-            )
-            put(
-                SwitchSetting(
-                    BooleanSetting.DEFER_FRAGMENT_BARRIER,
-                    titleId = R.string.defer_fragment_barrier,
-                    descriptionId = R.string.defer_fragment_barrier_description
-                )
-            )
-            put(
-                SwitchSetting(
-                    BooleanSetting.STREAM_LARGE_UNIFORM_BUFFERS,
-                    titleId = R.string.stream_large_uniform_buffers,
-                    descriptionId = R.string.stream_large_uniform_buffers_description
                 )
             )
             put(

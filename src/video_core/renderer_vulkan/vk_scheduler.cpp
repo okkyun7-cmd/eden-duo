@@ -475,7 +475,6 @@ void Scheduler::EndRenderPass()
         if (!state.renderpass) {
             return;
         }
-        fragment_barrier_pending = false;
 
         query_cache->CounterClose(VideoCommon::QueryType::StreamingByteCount);
 
@@ -547,15 +546,6 @@ void Scheduler::EndRenderPass()
 
         state.renderpass = VkRenderPass{};
         num_renderpass_images = 0;
-        if (pending_wfi_flags != 0) {
-            // Eden Duo: the guest's wait-for-idle deferred by defer_fragment_barrier.
-            Record([event = pending_wfi_event, flags = pending_wfi_flags](vk::CommandBuffer cmdbuf) {
-                cmdbuf.SetEvent(event, flags);
-                cmdbuf.WaitEvents(event, flags, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, {}, {}, {});
-            });
-            pending_wfi_flags = 0;
-            pending_wfi_event = VkEvent{};
-        }
     }
 
 

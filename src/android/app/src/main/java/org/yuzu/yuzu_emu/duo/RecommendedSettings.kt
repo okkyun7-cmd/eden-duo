@@ -28,7 +28,6 @@ object RecommendedSettings {
         BooleanSetting.TURNIP_EXP_CONDITIONAL_RENDERING,
         BooleanSetting.TURNIP_EXP_TIMELINE_SEMAPHORE,
         BooleanSetting.EXP_GPU_THREAD_PERFORMANCE_CORES,
-        BooleanSetting.EXP_SHADER_WORKERS_EFFICIENCY,
         BooleanSetting.TURNIP_TEXFAST,
         BooleanSetting.TURNIP_MIXED_RULES,
         BooleanSetting.TURNIP_BATCH_CLEARS,
@@ -42,9 +41,7 @@ object RecommendedSettings {
         BooleanSetting.CPU_IDLE_SPIN,
         BooleanSetting.VULKAN_LAZY_WORKER_WAKE,
         BooleanSetting.HOST_TIMING_HIGH_PRIORITY,
-        BooleanSetting.VULKAN_FEEDBACK_LOOP_SYSMEM,
-        BooleanSetting.DEFER_FRAGMENT_BARRIER,
-        BooleanSetting.STREAM_LARGE_UNIFORM_BUFFERS
+        BooleanSetting.VULKAN_FEEDBACK_LOOP_SYSMEM
     )
 
     private class Preset(
