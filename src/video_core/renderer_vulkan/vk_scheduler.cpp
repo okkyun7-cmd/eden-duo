@@ -4,7 +4,9 @@
 // SPDX-FileCopyrightText: Copyright 2019 yuzu Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <algorithm>
 #include <memory>
+#include <vector>
 #include <mutex>
 #include <thread>
 #include <utility>
@@ -13,6 +15,7 @@
 
 #include "video_core/renderer_vulkan/vk_query_cache.h"
 
+#include "common/logging.h"
 #include "common/settings.h"
 #include "common/thread.h"
 #include "video_core/gpu_logging/gpu_logging.h"
@@ -46,6 +49,7 @@ Scheduler::Scheduler(const Device& device_, StateTracker& state_tracker_)
     : device{device_}, state_tracker{state_tracker_},
       master_semaphore{std::make_unique<MasterSemaphore>(device)},
       command_pool{std::make_unique<CommandPool>(*master_semaphore, device)} {
+    split_log = Settings::values.turnip_autotune_log.GetValue();
 
     AcquireNewChunk();
     AllocateWorkerCommandBuffer();
@@ -230,12 +234,56 @@ void Scheduler::RequestRenderpass(const Framebuffer* framebuffer) {
         return;
     }
     // Ends any active pass and realizes a deferred clear
+    if (split_log && state.renderpass) {
+        NoteRenderPassSplit(framebuffer_handle == state.framebuffer
+                                ? "same framebuffer, other render area"
+                                : "framebuffer change",
+                            0);
+    }
     EndRenderPass();
     BeginRenderPassImpl(framebuffer, renderpass, nullptr, 0);
 }
 
-void Scheduler::RequestOutsideRenderPassOperationContext() {
+void Scheduler::RequestOutsideRenderPassOperationContext(std::source_location caller) {
+    if (split_log && state.renderpass) {
+        NoteRenderPassSplit(caller.file_name(), caller.line());
+    }
     EndRenderPass();
+}
+
+void Scheduler::NoteRenderPassSplit(const char* where, u32 line) {
+    std::string file{where};
+    if (const auto slash = file.find_last_of("/\\"); slash != std::string::npos) {
+        file = file.substr(slash + 1);
+    }
+    std::scoped_lock lk{split_mutex};
+    ++split_counts[{std::move(file), line}];
+    ++split_passes;
+    const auto now = std::chrono::steady_clock::now();
+    if (split_last.time_since_epoch().count() == 0) {
+        split_last = now;
+        return;
+    }
+    if (now - split_last < std::chrono::seconds{5}) {
+        return;
+    }
+    std::vector<std::pair<u64, std::string>> top;
+    top.reserve(split_counts.size());
+    for (const auto& [key, count] : split_counts) {
+        top.emplace_back(count, key.second ? std::format("{}:{}", key.first, key.second)
+                                           : key.first);
+    }
+    std::sort(top.begin(), top.end(),
+              [](const auto& a, const auto& b) { return a.first > b.first; });
+    const double secs = std::chrono::duration<double>(now - split_last).count();
+    LOG_INFO(Render_Vulkan, "[pass-split] {} render passes ended in {:.1f} s, by:", split_passes,
+             secs);
+    for (size_t i = 0; i < top.size() && i < 15; ++i) {
+        LOG_INFO(Render_Vulkan, "[pass-split]   {:>7} {}", top[i].first, top[i].second);
+    }
+    split_counts.clear();
+    split_passes = 0;
+    split_last = now;
 }
 
 bool Scheduler::UpdateGraphicsPipeline(GraphicsPipeline* pipeline) {
@@ -357,6 +405,9 @@ void Scheduler::AllocateWorkerCommandBuffer() {
 }
 
 u64 Scheduler::SubmitExecution(VkSemaphore signal_semaphore, VkSemaphore wait_semaphore) {
+    if (split_log && state.renderpass) {
+        NoteRenderPassSplit("submit", 0);
+    }
     EndPendingOperations();
     InvalidateState();
 

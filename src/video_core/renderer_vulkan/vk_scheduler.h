@@ -13,6 +13,10 @@
 #include <thread>
 #include <utility>
 #include <queue>
+#include <map>
+#include <source_location>
+#include <string>
+#include <chrono>
 
 #include "common/alignment.h"
 #include "common/common_types.h"
@@ -72,7 +76,8 @@ public:
 
     /// Requests the current execution context to be able to execute operations only allowed outside
     /// of a renderpass.
-    void RequestOutsideRenderPassOperationContext();
+    void RequestOutsideRenderPassOperationContext(
+        std::source_location caller = std::source_location::current());
 
     /// Returns true when a render pass is currently active in the scheduler state.
     bool IsRenderPassActive() const {
@@ -195,6 +200,15 @@ public:
     std::mutex submit_mutex;
 
 private:
+    /// Eden Duo diagnostics: with turnip_autotune_log on, counts what ends an active render pass
+    /// (caller file:line, a framebuffer change or a submit) and logs the counts every 5 s.
+    void NoteRenderPassSplit(const char* where, u32 line);
+    bool split_log{};
+    std::mutex split_mutex;
+    std::map<std::pair<std::string, u32>, u64> split_counts;
+    std::chrono::steady_clock::time_point split_last{};
+    u64 split_passes{};
+
     class Command {
     public:
         virtual ~Command() = default;
