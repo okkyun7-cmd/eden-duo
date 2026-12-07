@@ -28,8 +28,9 @@ jobs:
       - name: Install host tools (shader compiler)
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q glslang-tools
+          sudo apt-get install -y -q glslang-tools ccache
           glslangValidator --version | head -1
+          ccache --version | head -1
 
       # The ubuntu runner already ships an Android SDK; use its sdkmanager directly.
       - name: Install NDK and CMake (versions from app/build.gradle.kts)
@@ -113,15 +114,35 @@ jobs:
             ~/.cache/cpm
           key: eden-duo-${{ runner.os }}-${{ hashFiles('src/android/**/*.kts', 'cpmfile.json') }}
 
+      # C++ compile cache (ccache through Eden's USE_CCACHE option). A hit hands back the object
+      # file the same compile produced before, so the APK is unchanged; only unchanged sources
+      # skip the compiler. Each run saves its own entry; a branch starts from its last one,
+      # else from main's.
+      - name: Cache C++ objects (ccache)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-${{ runner.os }}-${{ github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            ccache-${{ runner.os }}-${{ github.ref_name }}-
+            ccache-${{ runner.os }}-main-
+
       - name: Build (mainline, release)
         working-directory: src/android
         run: |
           export CPM_SOURCE_CACHE="$HOME/.cache/cpm"
+          export CCACHE_DIR="$HOME/.cache/ccache"
+          export CCACHE_MAXSIZE=3G
+          export CCACHE_COMPRESS=1
+          ccache --zero-stats
           chmod +x gradlew
           GRADLE_OPTS="-Dorg.gradle.parallel=false -Dorg.gradle.workers.max=$(nproc)"
           # Native first: CMake configure generates the SDL Java sources the Kotlin compile needs.
-          ./gradlew --no-daemon $GRADLE_OPTS :app:externalNativeBuildMainlineRelease
-          ./gradlew --no-daemon $GRADLE_OPTS assembleMainlineRelease
+          ./gradlew --no-daemon $GRADLE_OPTS -PYUZU_ANDROID_ARGS=-DUSE_CCACHE=ON \
+            :app:externalNativeBuildMainlineRelease
+          ./gradlew --no-daemon $GRADLE_OPTS -PYUZU_ANDROID_ARGS=-DUSE_CCACHE=ON \
+            assembleMainlineRelease
+          ccache --show-stats || true
 
       - uses: actions/upload-artifact@v4
         with:
