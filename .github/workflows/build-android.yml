@@ -5,6 +5,11 @@ name: Build Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      symbols:
+        description: "Also upload the unstripped libyuzu-android.so (EdenDuo-symbols, for simpleperf)"
+        type: boolean
+        default: false
   push:
     branches: [main, duo-rp-optimizations]
 
@@ -152,7 +157,9 @@ jobs:
 
       # Eden Duo: the native library before Gradle strips it, so simpleperf reports can name
       # functions (python binary_cache_builder.py -lib <folder with this .so>).
+      # Profiling only: ~290 MB, so only a manual run with "symbols" ticked uploads it.
       - uses: actions/upload-artifact@v4
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.symbols }}
         with:
           name: EdenDuo-symbols
           path: |
