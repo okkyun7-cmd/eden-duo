@@ -445,6 +445,9 @@ private:
 
     void UpdateComputeUniformBuffers();
 
+    /// Bytes of a uniform buffer binding that map contiguously from gpu_addr (0: none).
+    [[nodiscard]] u32 MappedUniformBufferSize(GPUVAddr gpu_addr, DAddr device_addr, u32 size);
+
     void UpdateComputeStorageBuffers();
 
     void UpdateComputeTextureBuffers();

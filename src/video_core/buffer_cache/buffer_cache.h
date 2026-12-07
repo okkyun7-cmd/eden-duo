@@ -332,12 +332,33 @@ template <class P>
 void BufferCache<P>::BindGraphicsUniformBuffer(size_t stage, u32 index, GPUVAddr gpu_addr,
                                                u32 size) {
     const std::optional<DAddr> device_addr = gpu_memory->GpuToCpuAddress(gpu_addr);
+    const u32 mapped_size = device_addr ? MappedUniformBufferSize(gpu_addr, *device_addr, size) : 0;
+    if (mapped_size == 0) {
+        channel_state->uniform_buffers[stage][index] = NULL_BINDING;
+        return;
+    }
     const Binding binding{
         .device_addr = *device_addr,
-        .size = size,
+        .size = mapped_size,
         .buffer_id = BufferId{},
     };
     channel_state->uniform_buffers[stage][index] = binding;
+}
+
+template <class P>
+u32 BufferCache<P>::MappedUniformBufferSize(GPUVAddr gpu_addr, DAddr device_addr, u32 size) {
+    // Eden Duo (nxemu #782): games bind 64 KiB at the end of a smaller mapping. Past it the
+    // device addresses belong to nothing, and the upload read unmapped memory. The binding is
+    // clamped to the contiguous mapped range, as vertex buffers are. The common case, the last
+    // byte mapped right after the first, costs one more page lookup.
+    if (size <= 1) {
+        return size;
+    }
+    const std::optional<DAddr> last = gpu_memory->GpuToCpuAddress(gpu_addr + size - 1);
+    if (last && *last == device_addr + size - 1) {
+        return size;
+    }
+    return static_cast<u32>(gpu_memory->MaxContinuousRange(gpu_addr, size));
 }
 
 template <class P>
@@ -1497,9 +1518,11 @@ void BufferCache<P>::UpdateComputeUniformBuffers() {
         if (((launch_desc.const_buffer_enable_mask >> index) & 1) != 0) {
             const auto& cbuf = launch_desc.const_buffer_config[index];
             const std::optional<DAddr> device_addr = gpu_memory->GpuToCpuAddress(cbuf.Address());
-            if (device_addr) {
+            const u32 mapped_size =
+                device_addr ? MappedUniformBufferSize(cbuf.Address(), *device_addr, cbuf.size) : 0;
+            if (mapped_size != 0) {
                 binding.device_addr = *device_addr;
-                binding.size = cbuf.size;
+                binding.size = mapped_size;
             }
         }
         binding.buffer_id = FindBuffer(binding.device_addr, binding.size, false);
