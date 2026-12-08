@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <memory>
 #include <mutex>
 
@@ -226,6 +227,9 @@ RasterizerVulkan::RasterizerVulkan(Core::Frontend::EmuWindow& emu_window_, Tegra
       accelerate_dma(buffer_cache, texture_cache, scheduler),
       fence_manager(*this, gpu, texture_cache, buffer_cache, query_cache, device, scheduler),
       wfi_event(device.GetLogical().CreateEvent()) {
+    for (auto& row : vertex_format_lut) {
+        row.fill(VK_FORMAT_MAX_ENUM);
+    }
     scheduler.SetQueryCache(query_cache);
 }
 
@@ -262,7 +266,7 @@ void RasterizerVulkan::PrepareDraw(bool is_indexed, Func&& draw_func) {
     if (!pipeline->Configure(is_indexed))
         return;
 
-    UpdateDynamicStates();
+    UpdateDynamicStates(pipeline);
 
     static DSModProbeState* dsmod_probe{}; // Eden Duo developer probes (vk_dsmod_rt_probe.cpp)
     DSModProbeRenderTargets(dsmod_probe);
@@ -1198,7 +1202,7 @@ bool AccelerateDMA::BufferToImage(const Tegra::DMA::ImageCopy& copy_info,
     return DmaBufferImageCopy<true>(copy_info, buffer_operand, image_operand);
 }
 
-void RasterizerVulkan::UpdateDynamicStates() {
+void RasterizerVulkan::UpdateDynamicStates(GraphicsPipeline* pipeline) {
     auto& regs = maxwell3d->regs;
     auto& flags = maxwell3d->dirty.flags;
     const auto topology = maxwell3d->draw_manager.draw_state.topology;
@@ -1276,8 +1280,10 @@ void RasterizerVulkan::UpdateDynamicStates() {
     }
 
     if (device.IsExtVertexInputDynamicStateSupported()) {
-        if (auto* gp = pipeline_cache.CurrentGraphicsPipeline(); gp && gp->HasDynamicVertexInput()) {
+        if (pipeline && pipeline->HasDynamicVertexInput()) {
             UpdateVertexInput(regs);
+        } else if (pipeline) {
+            state_tracker.InvalidateVertexInput();
         }
     }
 }
@@ -2013,14 +2019,35 @@ void RasterizerVulkan::UpdateStencilTestEnable(Tegra::Engines::Maxwell3D::Regs& 
     });
 }
 
+VkFormat RasterizerVulkan::LookupVertexFormat(Maxwell::VertexAttribute::Type type,
+                                              Maxwell::VertexAttribute::Size size) {
+    const u32 type_idx = static_cast<u32>(type);
+    const u32 size_idx = static_cast<u32>(size);
+    if (type_idx < vertex_format_lut.size() && size_idx < vertex_format_lut[0].size()) [[likely]] {
+        VkFormat& cached = vertex_format_lut[type_idx][size_idx];
+        if (cached == VK_FORMAT_MAX_ENUM) [[unlikely]] {
+            cached = MaxwellToVK::VertexFormat(device, type, size);
+        }
+        return cached;
+    }
+    return MaxwellToVK::VertexFormat(device, type, size);
+}
+
 void RasterizerVulkan::UpdateVertexInput(Tegra::Engines::Maxwell3D::Regs& regs) {
     auto& dirty{maxwell3d->dirty.flags};
+    const bool reset = state_tracker.TouchVertexInputReset();
     const bool vertex_input_dirty = dirty[Dirty::VertexInput];
     const bool vertex_buffers_dirty = dirty[VideoCommon::Dirty::VertexBuffers];
-    if (!vertex_input_dirty && !vertex_buffers_dirty) {
+    if (!reset && !vertex_input_dirty && !vertex_buffers_dirty) {
         return;
     }
     dirty[Dirty::VertexInput] = false;
+    for (size_t index = 0; index < Maxwell::NumVertexAttributes; ++index) {
+        dirty[Dirty::VertexAttribute0 + index] = false;
+    }
+    for (size_t index = 0; index < Maxwell::NumVertexArrays; ++index) {
+        dirty[Dirty::VertexBinding0 + index] = false;
+    }
 
     boost::container::static_vector<VkVertexInputBindingDescription2EXT, 32> bindings;
     boost::container::static_vector<VkVertexInputAttributeDescription2EXT, 32> attributes;
@@ -2032,24 +2059,26 @@ void RasterizerVulkan::UpdateVertexInput(Tegra::Engines::Maxwell3D::Regs& regs) 
         static_cast<u32>(std::min<size_t>(Maxwell::NumVertexArrays,
                                           device.GetMaxVertexInputBindings()));
 
-
+    u32 used_bindings_mask = 0;
     for (u32 index = 0; index < max_attributes; ++index) {
         const Maxwell::VertexAttribute attribute{regs.vertex_attrib_format[index]};
         const u32 binding{attribute.buffer};
         if (attribute.constant || binding >= max_bindings) {
             continue;
         }
+        used_bindings_mask |= 1u << binding;
         attributes.push_back({
             .sType = VK_STRUCTURE_TYPE_VERTEX_INPUT_ATTRIBUTE_DESCRIPTION_2_EXT,
             .pNext = nullptr,
             .location = index,
             .binding = binding,
-            .format = MaxwellToVK::VertexFormat(device, attribute.type, attribute.size),
+            .format = LookupVertexFormat(attribute.type, attribute.size),
             .offset = attribute.offset,
         });
     }
 
-    for (u32 binding = 0; binding < max_bindings; ++binding) {
+    for (u32 mask = used_bindings_mask; mask != 0; mask &= mask - 1) {
+        const u32 binding = static_cast<u32>(std::countr_zero(mask));
         const auto& input_binding{regs.vertex_streams[binding]};
         const bool is_instanced{regs.vertex_stream_instances.IsInstancingEnabled(binding)};
         bindings.push_back({
@@ -2062,16 +2091,58 @@ void RasterizerVulkan::UpdateVertexInput(Tegra::Engines::Maxwell3D::Regs& regs) 
         });
     }
 
-    for (size_t index = 0; index < Maxwell::NumVertexAttributes; ++index) {
-        dirty[Dirty::VertexAttribute0 + index] = false;
-    }
-    for (size_t index = 0; index < Maxwell::NumVertexArrays; ++index) {
-        dirty[Dirty::VertexBinding0 + index] = false;
+    if (!reset && bindings.size() == last_vertex_bindings.size() &&
+        attributes.size() == last_vertex_attributes.size()) {
+        bool same = true;
+        for (size_t i = 0; i < bindings.size(); ++i) {
+            const auto& a = bindings[i];
+            const auto& b = last_vertex_bindings[i];
+            if (a.binding != b.binding || a.stride != b.stride ||
+                a.inputRate != b.inputRate || a.divisor != b.divisor) {
+                same = false;
+                break;
+            }
+        }
+        if (same) {
+            for (size_t i = 0; i < attributes.size(); ++i) {
+                const auto& a = attributes[i];
+                const auto& b = last_vertex_attributes[i];
+                if (a.location != b.location || a.binding != b.binding ||
+                    a.format != b.format || a.offset != b.offset) {
+                    same = false;
+                    break;
+                }
+            }
+        }
+        if (same) {
+            return;
+        }
     }
 
-    scheduler.Record([bindings, attributes](vk::CommandBuffer cmdbuf) {
-        cmdbuf.SetVertexInputEXT(bindings, attributes);
-    });
+    last_vertex_bindings = bindings;
+    last_vertex_attributes = attributes;
+
+    if (bindings.size() <= 4 && attributes.size() <= 8) {
+        boost::container::static_vector<VkVertexInputBindingDescription2EXT, 4> small_bindings(
+            bindings.begin(), bindings.end());
+        boost::container::static_vector<VkVertexInputAttributeDescription2EXT, 8> small_attributes(
+            attributes.begin(), attributes.end());
+        scheduler.Record([small_bindings, small_attributes](vk::CommandBuffer cmdbuf) {
+            cmdbuf.SetVertexInputEXT(small_bindings, small_attributes);
+        });
+    } else if (bindings.size() <= 8 && attributes.size() <= 16) {
+        boost::container::static_vector<VkVertexInputBindingDescription2EXT, 8> med_bindings(
+            bindings.begin(), bindings.end());
+        boost::container::static_vector<VkVertexInputAttributeDescription2EXT, 16> med_attributes(
+            attributes.begin(), attributes.end());
+        scheduler.Record([med_bindings, med_attributes](vk::CommandBuffer cmdbuf) {
+            cmdbuf.SetVertexInputEXT(med_bindings, med_attributes);
+        });
+    } else {
+        scheduler.Record([bindings, attributes](vk::CommandBuffer cmdbuf) {
+            cmdbuf.SetVertexInputEXT(bindings, attributes);
+        });
+    }
 }
 
 void RasterizerVulkan::InitializeChannel(Tegra::Control::ChannelState& channel) {

@@ -196,7 +196,7 @@ private:
 
     void FlushWork();
 
-    void UpdateDynamicStates();
+    void UpdateDynamicStates(GraphicsPipeline* pipeline = nullptr);
 
     void HandleTransformFeedback();
 
@@ -232,6 +232,8 @@ private:
     void UpdateColorWriteEnable(Tegra::Engines::Maxwell3D::Regs& regs);
 
     void UpdateVertexInput(Tegra::Engines::Maxwell3D::Regs& regs);
+    VkFormat LookupVertexFormat(Tegra::Engines::Maxwell3D::Regs::VertexAttribute::Type type,
+                                Tegra::Engines::Maxwell3D::Regs::VertexAttribute::Size size);
 
     Tegra::GPU& gpu;
     Tegra::MaxwellDeviceMemoryManager& device_memory;
@@ -267,6 +269,11 @@ private:
     boost::container::static_vector<u32, MAX_IMAGE_VIEWS> image_view_indices;
     std::array<VideoCommon::ImageViewId, MAX_IMAGE_VIEWS> image_view_ids;
     boost::container::static_vector<VkSampler, MAX_TEXTURES> sampler_handles;
+
+    std::array<std::array<VkFormat, 64>, 8> vertex_format_lut;
+    boost::container::static_vector<VkVertexInputBindingDescription2EXT, 32> last_vertex_bindings;
+    boost::container::static_vector<VkVertexInputAttributeDescription2EXT, 32>
+        last_vertex_attributes;
 
     u32 draw_counter = 0;
 };

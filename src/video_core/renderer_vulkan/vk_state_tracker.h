@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <limits>
+#include <utility>
 
 #include "common/common_types.h"
 #include "video_core/dirty_flags.h"
@@ -87,6 +88,7 @@ public:
         (*flags) |= invalidation_flags;
         current_topology = INVALID_TOPOLOGY;
         stencil_reset = true;
+        vertex_input_reset = true;
     }
 
     void InvalidateViewports() {
@@ -99,6 +101,15 @@ public:
 
     void InvalidateStateEnableFlag() {
         (*flags)[Dirty::StateEnable] = true;
+    }
+
+    void InvalidateVertexInput() {
+        (*flags)[Dirty::VertexInput] = true;
+        vertex_input_reset = true;
+    }
+
+    bool TouchVertexInputReset() {
+        return std::exchange(vertex_input_reset, false);
     }
 
     bool TouchViewports() {
@@ -315,6 +326,7 @@ private:
     StencilProperties front{};
     StencilProperties back{};
     bool stencil_reset = false;
+    bool vertex_input_reset = true;
 };
 
 } // namespace Vulkan
