@@ -3153,6 +3153,28 @@ public:
         Tables tables{};
     } dirty;
 
+    /// Direct inline register write for non-executable methods (bypasses method_sink).
+    void WriteRegisterNoShadow(u32 method, u32 argument) noexcept {
+        static_assert(std::tuple_size_v<DirtyState::Tables> == 2,
+                      "Update WriteRegisterNoShadow if dirty.tables size changes");
+        regs.reg_array[method] = argument;
+        dirty.flags[dirty.tables[0][method]] = true;
+        dirty.flags[dirty.tables[1][method]] = true;
+    }
+
+    void WriteNonExecutableRegister(u32 method, u32 argument) noexcept {
+        const auto control = shadow_state.shadow_ram_control;
+        if (control == Regs::ShadowRamControl::Track ||
+            control == Regs::ShadowRamControl::TrackWithFilter) {
+            shadow_state.reg_array[method] = argument;
+            WriteRegisterNoShadow(method, argument);
+        } else if (control == Regs::ShadowRamControl::Replay) [[unlikely]] {
+            WriteRegisterNoShadow(method, shadow_state.reg_array[method]);
+        } else {
+            WriteRegisterNoShadow(method, argument);
+        }
+    }
+
     DrawManager draw_manager;
 
     GPUVAddr GetMacroAddress(size_t index) const {

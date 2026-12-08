@@ -123,14 +123,72 @@ void DmaPusher::ProcessCommands(std::span<const CommandHeader> commands) {
             dma_state.is_last_call = true;
             index += max_write;
         } else if (dma_state.method_count) {
-            auto const command_header = commands[index]; //can copy
-            dma_state.dma_word_offset = u32(index * sizeof(u32));
-            dma_state.is_last_call = dma_state.method_count <= 1;
-            CallMethod(command_header.argument);
-            dma_state.method += !dma_state.non_incrementing ? 1 : 0;
-            dma_state.non_incrementing |= dma_increment_once;
-            dma_state.method_count--;
-            index++;
+            if (!dma_increment_once && dma_state.method >= non_puller_methods &&
+                subchannels[dma_state.subchannel] != nullptr &&
+                subchannel_type[dma_state.subchannel] == Engines::EngineTypes::Maxwell3D) [[likely]] {
+                auto* const maxwell =
+                    static_cast<Engines::Maxwell3D*>(subchannels[dma_state.subchannel]);
+                const u32 max_write =
+                    u32(std::min<std::size_t>(dma_state.method_count, commands.size() - index));
+                u32 method = dma_state.method;
+                const u32 remaining = dma_state.method_count;
+                u32 i = 0;
+                while (i < max_write) {
+                    const auto control = maxwell->shadow_state.shadow_ram_control;
+                    if (control == Engines::Maxwell3D::Regs::ShadowRamControl::Track ||
+                        control == Engines::Maxwell3D::Regs::ShadowRamControl::TrackWithFilter) {
+                        while (i < max_write && method < Engines::Maxwell3D::Regs::NUM_REGS &&
+                               !maxwell->execution_mask[method]) {
+                            const u32 arg = commands[index + i].argument;
+                            maxwell->shadow_state.reg_array[method] = arg;
+                            maxwell->WriteRegisterNoShadow(method, arg);
+                            ++method;
+                            ++i;
+                        }
+                    } else if (control == Engines::Maxwell3D::Regs::ShadowRamControl::Replay) [[unlikely]] {
+                        while (i < max_write && method < Engines::Maxwell3D::Regs::NUM_REGS &&
+                               !maxwell->execution_mask[method]) {
+                            maxwell->WriteRegisterNoShadow(method,
+                                                           maxwell->shadow_state.reg_array[method]);
+                            ++method;
+                            ++i;
+                        }
+                    } else {
+                        while (i < max_write && method < Engines::Maxwell3D::Regs::NUM_REGS &&
+                               !maxwell->execution_mask[method]) {
+                            maxwell->WriteRegisterNoShadow(method, commands[index + i].argument);
+                            ++method;
+                            ++i;
+                        }
+                    }
+                    if (i < max_write) {
+                        dma_state.method = method;
+                        dma_state.method_count = remaining - i;
+                        dma_state.dma_word_offset = u32((index + i) * sizeof(u32));
+                        dma_state.is_last_call = dma_state.method_count <= 1;
+                        maxwell->ConsumeSink(system);
+                        maxwell->current_dma_segment = dma_state.dma_get + dma_state.dma_word_offset;
+                        maxwell->CallMethod(system, method, commands[index + i].argument,
+                                            dma_state.is_last_call);
+                        ++method;
+                        ++i;
+                    }
+                }
+                dma_state.method = method;
+                dma_state.method_count = remaining - max_write;
+                dma_state.dma_word_offset = u32((index + max_write - 1) * sizeof(u32));
+                dma_state.is_last_call = dma_state.method_count == 0;
+                index += max_write;
+            } else {
+                auto const command_header = commands[index]; //can copy
+                dma_state.dma_word_offset = u32(index * sizeof(u32));
+                dma_state.is_last_call = dma_state.method_count <= 1;
+                CallMethod(command_header.argument);
+                dma_state.method += !dma_state.non_incrementing ? 1 : 0;
+                dma_state.non_incrementing |= dma_increment_once;
+                dma_state.method_count--;
+                index++;
+            }
         } else {
             auto const command_header = commands[index]; //can copy
             // No command active - this is the first word of a new one
@@ -183,7 +241,13 @@ void DmaPusher::CallMethod(u32 argument) {
     } else {
         auto subchannel = subchannels[dma_state.subchannel];
         if (!subchannel->execution_mask[dma_state.method]) {
-            subchannel->method_sink.emplace_back(dma_state.method, argument);
+            if (subchannel_type[dma_state.subchannel] == Engines::EngineTypes::Maxwell3D &&
+                dma_state.method < Engines::Maxwell3D::Regs::NUM_REGS) [[likely]] {
+                static_cast<Engines::Maxwell3D*>(subchannel)
+                    ->WriteNonExecutableRegister(dma_state.method, argument);
+            } else {
+                subchannel->method_sink.emplace_back(dma_state.method, argument);
+            }
         } else {
             subchannel->ConsumeSink(system);
             subchannel->current_dma_segment = dma_state.dma_get + dma_state.dma_word_offset;
