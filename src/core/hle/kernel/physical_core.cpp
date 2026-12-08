@@ -233,9 +233,41 @@ void PhysicalCore::LogBacktrace(KernelCore& kernel) {
 }
 
 void PhysicalCore::Idle() {
-#if defined(__aarch64__) || ((defined(__x86_64__) || defined(__i386__)) && !defined(_MSC_VER))
-    // Eden Duo (cpu_idle_spin): another core often interrupts this one within microseconds; a short
-    // spin first saves the futex sleep/wake round trip (and its scheduler latency) in that case.
+#if defined(__aarch64__)
+    // Eden Duo (cpu_idle_spin): another core often interrupts this one within microseconds; waiting
+    // about 20 us first saves the futex sleep/wake round trip (and its scheduler latency: the
+    // governor dropping the clock, the thread moving to a little core) in that case. Yo-kai Watch 4
+    // runs at about half the frame rate without it.
+    //
+    // The wait is WFE on m_is_interrupted rather than a yield loop: LDAXRB arms the exclusive
+    // monitor on the flag, and Interrupt()'s store to it clears the monitor, which sends the event
+    // that ends the WFE (also when the store lands between the load and the WFE). The core stays
+    // clock-gated instead of spinning, and to the scheduler the thread is still running, so it keeps
+    // its core and clock. Timer events (the kernel's event stream) and interrupts also end a WFE,
+    // so the deadline is checked against the counter after each one; the wait may run past 20 us
+    // until such an event, which only means the core sleeps later.
+    if (Settings::values.cpu_idle_spin.GetValue()) {
+        static_assert(sizeof(m_is_interrupted) == 1 && std::atomic<bool>::is_always_lock_free);
+        const volatile u8* const flag = reinterpret_cast<const volatile u8*>(&m_is_interrupted);
+        u64 freq;
+        u64 now;
+        asm volatile("mrs %0, cntfrq_el0" : "=r"(freq));
+        asm volatile("isb\n\tmrs %0, cntvct_el0" : "=r"(now) : : "memory");
+        const u64 deadline = now + freq / 50000; // 20 us
+        do {
+            u32 value;
+            asm volatile("ldaxrb %w0, [%1]" : "=&r"(value) : "r"(flag) : "memory");
+            if (value != 0) {
+                asm volatile("clrex" ::: "memory");
+                return;
+            }
+            asm volatile("wfe" ::: "memory");
+            asm volatile("isb\n\tmrs %0, cntvct_el0" : "=r"(now) : : "memory");
+        } while (now < deadline);
+        asm volatile("clrex" ::: "memory");
+    }
+#elif (defined(__x86_64__) || defined(__i386__)) && !defined(_MSC_VER)
+    // Eden Duo (cpu_idle_spin): see the aarch64 path above; a pause loop here.
     if (Settings::values.cpu_idle_spin.GetValue()) {
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::microseconds{20};
         do {
@@ -243,11 +275,7 @@ void PhysicalCore::Idle() {
                 if (m_is_interrupted.load(std::memory_order_acquire)) {
                     return;
                 }
-#if defined(__aarch64__)
-                asm volatile("yield" ::: "memory");
-#else
                 __builtin_ia32_pause();
-#endif
             }
         } while (std::chrono::steady_clock::now() < deadline);
     }
