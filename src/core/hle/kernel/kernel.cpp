@@ -10,6 +10,7 @@
 #include <functional>
 #include <memory>
 #include <thread>
+#include <type_traits>
 #include "common/container/unordered_map.h"
 #include "common/container/unordered_set.h"
 #include <utility>
@@ -77,14 +78,20 @@ struct KernelCore::SlabHeapContainer {
     KSlabHeap<KDebug> debug;
 };
 
-// Can only be used by a single implementation PER THREAD
+// Can only be used by a single implementation PER THREAD.
+// Keep this struct trivially constructible/destructible (POD) so accessing it
+// via `constinit thread_local` emits zero C++ TLS init-guard overhead on Android.
 struct ThreadLocalData {
-    std::optional<KThread> raw_thread;
     KThread* current_thread = nullptr;
     KThread* thread = nullptr;
     u8 host_thread_id = UINT8_MAX;
     bool is_phantom_mode_for_singlecore = false;
     bool lock = false;
+};
+static_assert(std::is_trivially_destructible_v<ThreadLocalData>);
+
+struct ThreadLocalDummyStorage {
+    std::optional<KThread> raw_thread;
 };
 
 struct KernelCore::Impl {
@@ -104,7 +111,7 @@ struct KernelCore::Impl {
     // And we have the guarantee that the data won't move out of the way so we can safely
     // take a reference to it. This isn't always universally true but this is "global" data
     // so it will be statically given a TLS slot anyways.
-    static inline thread_local ThreadLocalData tls_data = {};
+    static inline thread_local constinit ThreadLocalData tls_data = {};
 
     explicit Impl(Core::System& system_, KernelCore& kernel_) : system{system_} {
         tls_data.lock = true;
@@ -423,12 +430,13 @@ struct KernelCore::Impl {
     // Gets the dummy KThread for the caller, allocating a new one if this is the first time
     KThread* GetHostDummyThread(ThreadLocalData& t, KThread* existing_thread) {
         if (t.thread == nullptr) {
+            static thread_local ThreadLocalDummyStorage tls_dummy{};
             auto const initialize = [this](KThread* thread) {
                 ASSERT(KThread::InitializeDummyThread(system, thread, nullptr).IsSuccess());
                 return thread;
             };
-            t.raw_thread.emplace(system.Kernel());
-            t.thread = existing_thread ? existing_thread : initialize(&*t.raw_thread);
+            tls_dummy.raw_thread.emplace(system.Kernel());
+            t.thread = existing_thread ? existing_thread : initialize(&*tls_dummy.raw_thread);
             ASSERT(t.thread != nullptr);
         }
         return t.thread;
