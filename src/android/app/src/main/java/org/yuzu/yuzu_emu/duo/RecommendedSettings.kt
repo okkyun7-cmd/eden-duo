@@ -15,11 +15,14 @@ import org.yuzu.yuzu_emu.utils.NativeConfig
 /**
  * Eden Duo: "Apply recommended settings" under Graphics > experimental options.
  *
- * Global settings: every experimental option goes back to its default.
+ * Global settings: every experimental option goes back to its default, and GPU Unswizzle is on
+ * with its default sizes (on by default since it took UnswizzleTexture in Batman: Arkham City
+ * from 13.2% to 0.55% of the CPU time).
  * Per-game settings: the experimental options listed for that title get the values measured on
  * the Retroid Pocket Duo, the other experimental options follow the global settings again, and a
  * few non-experimental settings listed for the title (GPU accuracy, resolution, asynchronous
- * shaders) are set too. Options that exist only globally are left alone per game.
+ * shaders, CPU clock, audio output engine) are set too. Options that exist only globally are left
+ * alone per game.
  */
 object RecommendedSettings {
     /** The experimental options, as listed under the turnip_experiments header. */
@@ -44,6 +47,13 @@ object RecommendedSettings {
         BooleanSetting.VULKAN_FEEDBACK_LOOP_SYSMEM
     )
 
+    /** GPU Unswizzle's size options, back to their defaults with the global recommendation. */
+    private val unswizzleSizes = listOf(
+        IntSetting.GPU_UNSWIZZLE_TEXTURE_SIZE,
+        IntSetting.GPU_UNSWIZZLE_STREAM_SIZE,
+        IntSetting.GPU_UNSWIZZLE_CHUNK_SIZE
+    )
+
     private class Preset(
         val nameId: Int,
         val booleans: Map<BooleanSetting, Boolean>,
@@ -51,8 +61,11 @@ object RecommendedSettings {
     )
 
     // GpuAccuracy: 0 = Low (Fast), 1 = High (Accurate). ResolutionSetup: 3 = Res1X.
+    // CpuClock: 0 = Normal. AudioEngine: 1 = Cubeb.
     private const val ACCURACY_FAST = 0
     private const val RESOLUTION_1X = 3
+    private const val CPU_CLOCK_NORMAL = 0
+    private const val AUDIO_ENGINE_CUBEB = 1
 
     private val presets = mapOf(
         // The Legend of Zelda: Breath of the Wild: spin off (+1.4 fps), clear cost (+2 fps),
@@ -110,6 +123,16 @@ object RecommendedSettings {
                 BooleanSetting.TURNIP_FLUSH_ALL to false,
                 BooleanSetting.RENDERER_ASYNCHRONOUS_SHADERS to false
             )
+        ),
+        // Batman: Arkham City: hangs at start unless the CPU clock is Normal and the audio output
+        // engine is cubeb. Experimental options follow the global settings.
+        "01003F00163CE000" to Preset(
+            R.string.recommended_game_batman_ac,
+            emptyMap(),
+            mapOf(
+                IntSetting.FAST_CPU_TIME to CPU_CLOCK_NORMAL,
+                IntSetting.AUDIO_OUTPUT_ENGINE to AUDIO_ENGINE_CUBEB
+            )
         )
     )
 
@@ -148,6 +171,10 @@ object RecommendedSettings {
         if (game == null || !NativeConfig.isPerGameConfigLoaded()) {
             for (setting in experimental) {
                 setting.setBoolean(setting.defaultValue)
+            }
+            BooleanSetting.GPU_UNSWIZZLE_ENABLED.setBoolean(true)
+            for (setting in unswizzleSizes) {
+                setting.setInt(setting.defaultValue)
             }
             return
         }

@@ -663,13 +663,14 @@
     <string name="recommended_settings">Apply recommended settings</string>
     <string name="recommended_settings_apply">Apply</string>
     <string name="recommended_settings_done">Recommended settings applied</string>
-    <string name="recommended_settings_global_description">Puts every experimental option back to its default (the values recommended for most games on the Retroid Pocket Duo).</string>
-    <string name="recommended_settings_game_description">Applies the settings measured for %1$s on the Retroid Pocket Duo (experimental options and, where listed, GPU accuracy, resolution and asynchronous shaders). The other experimental options follow the global settings.</string>
+    <string name="recommended_settings_global_description">Puts every experimental option back to its default (the values recommended for most games on the Retroid Pocket Duo) and turns GPU Unswizzle on with its default sizes.</string>
+    <string name="recommended_settings_game_description">Applies the settings measured for %1$s on the Retroid Pocket Duo (experimental options and, where listed, GPU accuracy, resolution, asynchronous shaders, CPU clock and audio output engine). The other experimental options follow the global settings.</string>
     <string name="recommended_settings_no_preset_description">No measured settings for this game yet: the experimental options will follow the global settings.</string>
     <string name="recommended_game_botw">The Legend of Zelda: Breath of the Wild</string>
     <string name="recommended_game_skyrim">The Elder Scrolls V: Skyrim</string>
     <string name="recommended_game_ykw4">Yo-kai Watch 4</string>
     <string name="recommended_game_dsr">Dark Souls: Remastered</string>
+    <string name="recommended_game_batman_ac">Batman: Arkham City</string>
     <string name="host_timing_high_priority">Higher HostTiming priority</string>
     <string name="host_timing_high_priority_description">The HostTiming thread, which fires the emulated timers that wake the CPU cores, runs at the same priority as the CPU core, GPU and Vulkan worker threads instead of a lower one. Can cut timer delays and frame spikes in games that keep every big core busy (e.g. Skyrim); no effect when the cores have room. Applied when a game starts. Per-game setting. Off by default.</string>
     <string name="cpu_idle_spin">Short spin before an idle CPU core sleeps</string>

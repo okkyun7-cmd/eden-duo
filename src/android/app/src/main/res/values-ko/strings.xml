@@ -395,13 +395,14 @@
     <string name="recommended_settings">추천 설정 적용</string>
     <string name="recommended_settings_apply">적용</string>
     <string name="recommended_settings_done">추천 설정을 적용했습니다</string>
-    <string name="recommended_settings_global_description">모든 실험 옵션을 기본값(Retroid Pocket Duo에서 대부분의 게임에 권장하는 값)으로 되돌립니다.</string>
-    <string name="recommended_settings_game_description">Retroid Pocket Duo에서 측정한 %1$s 추천 설정을 적용합니다(실험 옵션과, 해당되는 경우 GPU 정확도·해상도·비동기 셰이더). 나머지 실험 옵션은 전역 설정을 따릅니다.</string>
+    <string name="recommended_settings_global_description">모든 실험 옵션을 기본값(Retroid Pocket Duo에서 대부분의 게임에 권장하는 값)으로 되돌리고, GPU Unswizzle을 기본 크기 설정으로 켭니다.</string>
+    <string name="recommended_settings_game_description">Retroid Pocket Duo에서 측정한 %1$s 추천 설정을 적용합니다(실험 옵션과, 해당되는 경우 GPU 정확도·해상도·비동기 셰이더·CPU 클럭·오디오 출력 엔진). 나머지 실험 옵션은 전역 설정을 따릅니다.</string>
     <string name="recommended_settings_no_preset_description">이 게임은 아직 측정한 추천 설정이 없어, 실험 옵션이 전역 설정을 따르도록 되돌립니다.</string>
     <string name="recommended_game_botw">젤다의 전설 브레스 오브 더 와일드</string>
     <string name="recommended_game_skyrim">엘더스크롤 5: 스카이림</string>
     <string name="recommended_game_ykw4">요괴워치 4</string>
     <string name="recommended_game_dsr">다크 소울 리마스터</string>
+    <string name="recommended_game_batman_ac">배트맨: 아캄 시티</string>
     <string name="host_timing_high_priority">HostTiming 우선순위 올리기</string>
     <string name="host_timing_high_priority_description">에뮬레이션 타이머를 울려 CPU 코어를 깨우는 HostTiming 스레드를, 지금보다 낮은 우선순위 대신 CPU 코어·GPU·Vulkan 작업 스레드와 같은 우선순위로 실행합니다. 빅코어가 모두 꽉 찬 게임(예: 스카이림)에서 타이머 지연과 프레임 튐이 줄 수 있고, 코어에 여유가 있으면 변화가 없습니다. 게임을 시작할 때 적용됩니다. 게임별로 설정할 수 있습니다. 기본값은 꺼짐입니다.</string>
     <string name="cpu_idle_spin">CPU 코어 대기 전 짧은 스핀</string>
