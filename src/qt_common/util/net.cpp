@@ -225,8 +225,9 @@ static DownloadStatus downloadFileOnce(const std::string& url, std::string* writ
         EVP_DigestFinal_ex(ctx.get(), hash, &hash_len);
 
         for (unsigned int i = 0; i < hash_len; i++) {
-            sprintf(output + (i * 2), "%02x", hash[i]);
+            snprintf(output + (i * 2), 3, "%02x", hash[i]);
         }
+
         output[hash_len * 2] = '\0';
 
         // TODO: sha512 support
@@ -368,8 +369,7 @@ void DownloadAsset(const Common::Net::Asset& asset) {
         auto localUrl = QUrl::fromLocalFile(QString::fromStdString(absFilename.string()));
         QDesktopServices::openUrl(localUrl);
         return;
-#endif
-
+#else
         // request the user to keep the old version or not...
         auto button = QtCommon::Frontend::Question(
             tr("Download Complete"),
@@ -498,6 +498,7 @@ void DownloadAsset(const Common::Net::Asset& asset) {
         }
 
         QCoreApplication::exit(0);
+#endif // _WIN32
     }
 }
 
