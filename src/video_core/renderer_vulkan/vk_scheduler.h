@@ -365,6 +365,7 @@ private:
     std::mutex reserve_mutex;
     std::mutex queue_mutex;
     bool worker_waiting = false; ///< Guarded by queue_mutex: the worker is asleep on event_cv.
+    u32 drain_waiters = 0;  ///< Guarded by queue_mutex: WaitWorker() calls waiting for an empty queue.
     std::condition_variable_any event_cv;
     std::jthread worker_thread;
 

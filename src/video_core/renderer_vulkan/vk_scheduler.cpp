@@ -79,7 +79,10 @@ void Scheduler::WaitWorker() {
     // Ensure the queue is drained.
     {
         std::unique_lock ql{queue_mutex};
+        // Eden Duo: the worker only signals the queue running empty while someone waits for it.
+        ++drain_waiters;
         event_cv.wait(ql, [this] { return work_queue.empty(); });
+        --drain_waiters;
     }
 
     // Now wait for execution to finish.
@@ -342,7 +345,11 @@ void Scheduler::WorkerThread(std::stop_token stop_token) {
 
         work = std::move(work_queue.front());
         work_queue.pop();
-        event_cv.notify_all();
+        // Eden Duo: bionic's notify_all is a futex wake syscall even with no waiter; the only one
+        // waiting for a pop is WaitWorker(), and it waits for the queue to be empty.
+        if (drain_waiters != 0 && work_queue.empty()) {
+            event_cv.notify_all();
+        }
         return true;
     }};
 
