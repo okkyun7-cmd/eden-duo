@@ -119,7 +119,7 @@ jobs:
             ~/.cache/cpm
           key: eden-duo-${{ runner.os }}-${{ hashFiles('src/android/**/*.kts', 'cpmfile.json') }}
 
-      # C++ compile cache (ccache through Eden's USE_CCACHE option). A hit hands back the object
+      # C++ compile cache (ccache through Eden's USE_CCACHE option; CCACHE_PATH=ccache since Eden #4934 made sccache the default). A hit hands back the object
       # file the same compile produced before, so the APK is unchanged; only unchanged sources
       # skip the compiler. Each run saves its own entry; a branch starts from its last one,
       # else from main's.
@@ -143,9 +143,9 @@ jobs:
           chmod +x gradlew
           GRADLE_OPTS="-Dorg.gradle.parallel=false -Dorg.gradle.workers.max=$(nproc)"
           # Native first: CMake configure generates the SDL Java sources the Kotlin compile needs.
-          ./gradlew --no-daemon $GRADLE_OPTS -PYUZU_ANDROID_ARGS=-DUSE_CCACHE=ON \
+          ./gradlew --no-daemon $GRADLE_OPTS "-PYUZU_ANDROID_ARGS=-DUSE_CCACHE=ON -DCCACHE_PATH=ccache" \
             :app:externalNativeBuildMainlineRelease
-          ./gradlew --no-daemon $GRADLE_OPTS -PYUZU_ANDROID_ARGS=-DUSE_CCACHE=ON \
+          ./gradlew --no-daemon $GRADLE_OPTS "-PYUZU_ANDROID_ARGS=-DUSE_CCACHE=ON -DCCACHE_PATH=ccache" \
             assembleMainlineRelease
           ccache --show-stats || true
 
