@@ -66,8 +66,8 @@ class DriverFetcherFragment : Fragment() {
     )
 
     private val repoList: List<DriverRepo> = listOf(
-        // Eden Duo (okkyun7-cmd fork): Retroid Pocket Duo (Adreno 722) Turnip, listed first.
-        DriverRepo("Turnip Duo (Adreno 722)", "okkyun7-cmd/turnip-adreno722-duo", -1),
+        // Eden Duo: the Retroid Pocket Duo Turnip comes bundled in the APK (its repository is
+        // private, so the in-app fetcher cannot list it).
         DriverRepo("Mr. Purple Turnip", "MrPurple666/purple-turnip", 0),
         DriverRepo("GameHub Adreno 8xx", "crueter/GameHub-8Elite-Drivers", 1),
         DriverRepo("KIMCHI Turnip", "K11MCH1/AdrenoToolsDrivers", 2, true, SortMode.PublishTime),

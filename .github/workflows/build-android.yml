@@ -54,15 +54,17 @@ jobs:
       - name: Bundle Turnip drivers
         env:
           GH_TOKEN: ${{ github.token }}
+          # okkyun7-cmd/turnip-duo is private: read with this token (secret, read-only).
+          TURNIP_READ_TOKEN: ${{ secrets.TURNIP_READ_TOKEN }}
           # repo | release tag ("latest" = newest release) | asset name regex (full match;
           # the standard package, not -p1/-lrz variants) | default (yes/no) | file name prefix
           # (keeps two repos' "Turnip-Duo-vX.zip" from colliding)
           DRIVERS: |
             sherft2607/turnip-adreno722-duo|latest|Turnip-Duo-v[0-9.]+\.zip|no|sherft2607-
             faux123/turnip-faux123-driver|latest|.*\.zip|no|
-            okkyun7-cmd/turnip-adreno722-duo|latest|Turnip-Duo-v[0-9.]+\.zip|no|
-            okkyun7-cmd/turnip-adreno722-duo|latest|Turnip-Duo-v[0-9.]+-mixed\.zip|no|
-            okkyun7-cmd/turnip-adreno722-duo|latest|Turnip-Duo-v[0-9.]+-auto\.zip|yes|
+            okkyun7-cmd/turnip-duo|latest|Turnip-Duo-v[0-9.]+\.zip|no|
+            okkyun7-cmd/turnip-duo|latest|Turnip-Duo-v[0-9.]+-mixed\.zip|no|
+            okkyun7-cmd/turnip-duo|latest|Turnip-Duo-v[0-9.]+-auto\.zip|yes|
         run: |
           set -euo pipefail
           out=src/android/app/src/main/assets/gpu_drivers
@@ -76,13 +78,22 @@ jobs:
                   return any(n.lower().endswith(".json") and "/" not in n.strip("/")
                              for n in z.namelist())
 
+          PRIVATE = {"okkyun7-cmd/turnip-duo"}
+
+          def gh(repo, args, **kw):
+              env = dict(os.environ)
+              if repo in PRIVATE:
+                  if not env.get("TURNIP_READ_TOKEN"):
+                      sys.exit(f"{repo} is private and the TURNIP_READ_TOKEN secret is not set")
+                  env["GH_TOKEN"] = env["TURNIP_READ_TOKEN"]
+              return subprocess.run(["gh", "api", *args], check=True, env=env, **kw)
+
           default = None
           for line in os.environ["DRIVERS"].strip().splitlines():
               repo, tag, pattern, is_default, prefix = [f.strip() for f in line.split("|")]
               endpoint = "latest" if tag == "latest" else f"tags/{tag}"
-              rel = json.loads(subprocess.run(
-                  ["gh", "api", f"repos/{repo}/releases/{endpoint}"],
-                  check=True, capture_output=True, text=True).stdout)
+              rel = json.loads(gh(repo, [f"repos/{repo}/releases/{endpoint}"],
+                                  capture_output=True, text=True).stdout)
               tag = rel["tag_name"]
               names = [a["name"] for a in rel["assets"]]
               print(f"{repo} {tag}: assets {names}")
@@ -91,8 +102,10 @@ jobs:
                   if not re.fullmatch(pattern, a["name"]):
                       continue
                   path = os.path.join("/tmp/drv", a["name"])
-                  subprocess.run(["curl", "-sSfL", "-o", path, a["browser_download_url"]],
-                                 check=True)
+                  # The asset API works for private and public repositories alike.
+                  with open(path, "wb") as f:
+                      gh(repo, ["-H", "Accept: application/octet-stream",
+                                f"repos/{repo}/releases/assets/{a['id']}"], stdout=f)
                   if has_meta(path):
                       picked = (a["name"], path)
                       break
