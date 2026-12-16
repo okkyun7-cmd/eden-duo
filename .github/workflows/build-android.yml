@@ -167,6 +167,7 @@ jobs:
           name: EdenDuo-apk
           path: src/android/app/build/outputs/apk/mainline/release/*.apk
           if-no-files-found: error
+          retention-days: 3
 
       # Eden Duo: the native library before Gradle strips it, so simpleperf reports can name
       # functions (python binary_cache_builder.py -lib <folder with this .so>).
