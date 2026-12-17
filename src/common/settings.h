@@ -505,7 +505,7 @@ struct Values {
                                                        &frame_gen};
 
     SwitchableSetting<bool> frame_gen_flow_scale_auto{linkage,
-                                                      true,
+                                                      false,
                                                       "frame_gen_flow_scale_auto",
                                                       Category::Renderer,
                                                       Specialization::Default,
@@ -514,7 +514,7 @@ struct Values {
                                                       &frame_gen};
 
     SwitchableSetting<u32, true> frame_gen_flow_scale{linkage,
-                                                      75,
+                                                      100,
                                                       25,
                                                       100,
                                                       "frame_gen_flow_scale",
@@ -538,6 +538,29 @@ struct Values {
 
     SwitchableSetting<bool> frame_gen_dump_flow{linkage, false, "frame_gen_dump_flow",
                                                 Category::Renderer};
+
+    SwitchableSetting<u32, true> frame_gen_mode{linkage,
+                                                0,
+                                                0,
+                                                1,
+                                                "frame_gen_mode",
+                                                Category::Renderer,
+                                                Specialization::Countable,
+                                                true,
+                                                false,
+                                                &frame_gen};
+
+    SwitchableSetting<u32, true> frame_gen_stable_threshold{linkage,
+                                                            25,
+                                                            1,
+                                                            100,
+                                                            "frame_gen_stable_threshold",
+                                                            Category::Renderer,
+                                                            Specialization::Countable |
+                                                                Specialization::Percentage,
+                                                            true,
+                                                            true,
+                                                            &frame_gen};
 
     SwitchableSetting<bool> use_asynchronous_gpu_emulation{linkage, true, "use_asynchronous_gpu_emulation",
                                                            Category::Renderer};

@@ -2,13 +2,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <algorithm>
+#include <cstring>
 #include <string>
 #include <vector>
 
 #include "common/fs/file.h"
 #include "common/fs/fs.h"
 #include "common/fs/path_util.h"
+#include "common/logging/log.h"
 #include "common/settings.h"
+#include "video_core/host_shaders/vulkan_fg_stable_diff_comp_spv.h"
 #include "video_core/renderer_vulkan/present/frame_gen.h"
 #include "video_core/renderer_vulkan/present/util.h"
 #include "video_core/renderer_vulkan/vk_present_manager.h"
@@ -22,6 +25,24 @@ namespace {
 constexpr size_t COLOR_CHANNELS = 4;
 constexpr u64 LSFG_REQUIRED_FRAMES = 2;
 constexpr u32 LSFG_RECURRENCE_FRAMES = 2;
+constexpr u32 STABLE_MODE_ID = 1;
+constexpr u32 STABLE_EXIT_CALM_FRAMES = 3;
+constexpr f32 STABLE_BLOCK_LUMA_THRESH = 0.08f;
+constexpr VkDeviceSize STABLE_SLOT_STRIDE = 16;
+
+struct StablePushConstants {
+    u32 grid_w;
+    u32 grid_h;
+    f32 block_diff_thresh;
+    u32 pad;
+};
+
+struct StableMetricsData {
+    u32 mad_sum;
+    u32 exceed_blocks;
+    u32 total_blocks;
+    u32 pad;
+};
 
 [[nodiscard]] f32 ManualFlowScale() {
     return static_cast<f32>(Settings::values.frame_gen_flow_scale.GetValue()) / 100.0f;
@@ -187,6 +208,35 @@ void CopyPresentedFrame(vk::CommandBuffer cmdbuf, VkImage source, LsfgImage& des
     destination.SetLayout(VK_IMAGE_LAYOUT_GENERAL);
 }
 
+void CopyRealFrameToTarget(vk::CommandBuffer cmdbuf, VkImage source, VkImage destination,
+                           VkExtent2D extent) {
+    const std::array before{
+        MakeTransitionBarrier(source, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT,
+                              VK_ACCESS_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_GENERAL,
+                              VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL),
+        MakeTransitionBarrier(destination, 0, VK_ACCESS_TRANSFER_WRITE_BIT,
+                              VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL),
+    };
+    cmdbuf.PipelineBarrier(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
+                           VK_PIPELINE_STAGE_TRANSFER_BIT, 0, {}, {}, before);
+
+    cmdbuf.CopyImage(source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, destination,
+                     VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, MakeCopyRegion(extent));
+
+    const std::array after{
+        MakeTransitionBarrier(source, VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_SHADER_READ_BIT,
+                              VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL),
+        MakeTransitionBarrier(destination, VK_ACCESS_TRANSFER_WRITE_BIT,
+                              VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT,
+                              VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL),
+    };
+    cmdbuf.PipelineBarrier(VK_PIPELINE_STAGE_TRANSFER_BIT,
+                           VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT |
+                               VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+                               VK_PIPELINE_STAGE_TRANSFER_BIT,
+                           0, {}, {}, after);
+}
+
 } // Anonymous namespace
 
 FrameGen::FrameGen(MemoryAllocator& memory_allocator_, Scheduler& scheduler_)
@@ -203,11 +253,14 @@ void FrameGen::Process(const Device& device, Frame* frame, VkFormat format,
     }
 
     if (unavailable || !Settings::values.frame_gen.GetValue()) {
-        if (chain) {
+        if (chain || stable) {
             scheduler.Finish();
+            stable.reset();
             chain.reset();
         }
         warm_streak = 0;
+        stable_fallback_active = false;
+        stable_calm_streak = 0;
         return;
     }
 
@@ -239,14 +292,41 @@ void FrameGen::Process(const Device& device, Frame* frame, VkFormat format,
     warm_streak = warm ? warm_streak + 1 : 0;
     generated = warm && warm_streak >= LSFG_RECURRENCE_FRAMES && plan.generations > 0;
 
+    const bool stable_mode = Settings::values.frame_gen_mode.GetValue() == STABLE_MODE_ID;
+    size_t stable_slot = 0;
+    bool run_stable = false;
+    if (stable_mode) {
+        if (!stable) {
+            InitStableDetector(device);
+        }
+        PollStableMetrics(device);
+        if (warm && stable) {
+            stable_slot = static_cast<size_t>(stable->next_dispatch_seq % STABLE_RING_SLOTS);
+            if (!stable->slot_pending[stable_slot]) {
+                run_stable = true;
+            }
+        }
+    } else {
+        stable_fallback_active = false;
+        stable_calm_streak = 0;
+    }
+
     scheduler.RequestOutsideRenderPassOperationContext();
-    scheduler.Record([this, source = *frame->image, extent, count,
-                      dispatch = warm](vk::CommandBuffer cmdbuf) {
+    scheduler.Record([this, source = *frame->image, extent, count, dispatch = warm, run_stable,
+                      stable_slot](vk::CommandBuffer cmdbuf) {
         CopyPresentedFrame(cmdbuf, source, chain->Input(count), extent);
+        if (run_stable) {
+            DispatchStableDiff(cmdbuf, count, stable_slot, extent);
+        }
         if (dispatch) {
             chain->DispatchShared(cmdbuf, count);
         }
     });
+    if (run_stable && stable) {
+        stable->slot_ticks[stable_slot] = scheduler.CurrentTick();
+        stable->slot_pending[stable_slot] = true;
+        ++stable->next_dispatch_seq;
+    }
 
     const bool dump_requested = generated && Settings::values.frame_gen_dump_flow.GetValue();
     if (!dump_requested) {
@@ -271,10 +351,21 @@ size_t FrameGen::GeneratedFrameCount() const {
 }
 
 void FrameGen::GenerateInto(const Device& device, Frame* destination, size_t generation) {
+    const VkExtent2D extent{.width = destination->width, .height = destination->height};
+    const bool use_stable_fallback =
+        Settings::values.frame_gen_mode.GetValue() == STABLE_MODE_ID && stable_fallback_active;
+
+    if (use_stable_fallback) {
+        scheduler.RequestOutsideRenderPassOperationContext();
+        scheduler.Record([this, count = last_count, image = *destination->image,
+                          extent](vk::CommandBuffer cmdbuf) {
+            CopyRealFrameToTarget(cmdbuf, chain->Input(count).Handle(), image, extent);
+        });
+        return;
+    }
+
     chain->SetTarget(device, last_generations, generation, destination->index,
                      *destination->storage_view);
-
-    const VkExtent2D extent{.width = destination->width, .height = destination->height};
 
     scheduler.RequestOutsideRenderPassOperationContext();
     scheduler.Record([this, count = last_count, generation_count = last_generations, generation,
@@ -287,6 +378,7 @@ void FrameGen::GenerateInto(const Device& device, Frame* destination, size_t gen
 
 void FrameGen::Rebuild(const Device& device, VkExtent2D extent, VkFormat format, f32 flow_scale) {
     scheduler.Finish();
+    stable.reset();
     chain.reset();
 
     built_flow_scale = flow_scale;
@@ -297,6 +389,280 @@ void FrameGen::Rebuild(const Device& device, VkExtent2D extent, VkFormat format,
     frame_count = 0;
     warm_streak = 0;
     generated = false;
+    stable_fallback_active = false;
+    stable_calm_streak = 0;
+}
+
+void FrameGen::InitStableDetector(const Device& device) {
+    if (!chain) {
+        return;
+    }
+    StableDetector d{};
+    d.sampler = CreateWrappedSampler(device, VK_FILTER_LINEAR);
+    d.shader = CreateWrappedShaderModule(device, VULKAN_FG_STABLE_DIFF_COMP_SPV);
+
+    const std::array<VkDescriptorType, 3> types{
+        VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+        VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+        VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+    };
+    d.set_layout = CreateWrappedDescriptorSetLayout(device, types, VK_SHADER_STAGE_COMPUTE_BIT);
+
+    const VkPushConstantRange push_range{
+        .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT,
+        .offset = 0,
+        .size = sizeof(StablePushConstants),
+    };
+    const VkDescriptorSetLayout layout_handle = *d.set_layout;
+    d.pipeline_layout = device.GetLogical().CreatePipelineLayout(VkPipelineLayoutCreateInfo{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+        .pNext = nullptr,
+        .flags = 0,
+        .setLayoutCount = 1,
+        .pSetLayouts = &layout_handle,
+        .pushConstantRangeCount = 1,
+        .pPushConstantRanges = &push_range,
+    });
+    d.pipeline = CreateWrappedComputePipeline(device, d.pipeline_layout, *d.shader);
+
+    constexpr size_t total_sets = STABLE_RING_SLOTS * 2;
+    d.descriptor_pool = CreateWrappedDescriptorPool(
+        device, total_sets * 3, total_sets,
+        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER});
+    const std::vector<VkDescriptorSetLayout> layouts(total_sets, *d.set_layout);
+    d.descriptor_sets = CreateWrappedDescriptorSets(d.descriptor_pool, layouts);
+
+    const VkBufferCreateInfo buf_ci{
+        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+        .pNext = nullptr,
+        .flags = 0,
+        .size = STABLE_SLOT_STRIDE * STABLE_RING_SLOTS,
+        .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+        .queueFamilyIndexCount = 0,
+        .pQueueFamilyIndices = nullptr,
+    };
+    d.metrics_buffer = memory_allocator.CreateBuffer(buf_ci, MemoryUsage::Download);
+
+    for (size_t slot = 0; slot < STABLE_RING_SLOTS; ++slot) {
+        for (size_t parity = 0; parity < 2; ++parity) {
+            const VkDescriptorSet set = d.descriptor_sets[slot * 2 + parity];
+            const VkDescriptorImageInfo prev_info{
+                .sampler = *d.sampler,
+                .imageView = chain->Input(1 - parity).View(),
+                .imageLayout = VK_IMAGE_LAYOUT_GENERAL,
+            };
+            const VkDescriptorImageInfo cur_info{
+                .sampler = *d.sampler,
+                .imageView = chain->Input(parity).View(),
+                .imageLayout = VK_IMAGE_LAYOUT_GENERAL,
+            };
+            const VkDescriptorBufferInfo buf_info{
+                .buffer = *d.metrics_buffer,
+                .offset = STABLE_SLOT_STRIDE * slot,
+                .range = STABLE_SLOT_STRIDE,
+            };
+            const std::array<VkWriteDescriptorSet, 3> writes{{
+                {
+                    .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+                    .pNext = nullptr,
+                    .dstSet = set,
+                    .dstBinding = 0,
+                    .dstArrayElement = 0,
+                    .descriptorCount = 1,
+                    .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                    .pImageInfo = &prev_info,
+                    .pBufferInfo = nullptr,
+                    .pTexelBufferView = nullptr,
+                },
+                {
+                    .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+                    .pNext = nullptr,
+                    .dstSet = set,
+                    .dstBinding = 1,
+                    .dstArrayElement = 0,
+                    .descriptorCount = 1,
+                    .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                    .pImageInfo = &cur_info,
+                    .pBufferInfo = nullptr,
+                    .pTexelBufferView = nullptr,
+                },
+                {
+                    .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+                    .pNext = nullptr,
+                    .dstSet = set,
+                    .dstBinding = 2,
+                    .dstArrayElement = 0,
+                    .descriptorCount = 1,
+                    .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+                    .pImageInfo = nullptr,
+                    .pBufferInfo = &buf_info,
+                    .pTexelBufferView = nullptr,
+                },
+            }};
+            device.GetLogical().UpdateDescriptorSets(writes, {});
+        }
+    }
+
+    const auto limits = device.GetPhysical().GetProperties().limits;
+    d.timestamp_period_ns = static_cast<f64>(limits.timestampPeriod);
+    if (d.timestamp_period_ns > 0.0) {
+        d.timestamp_pool = device.GetLogical().CreateQueryPool(VkQueryPoolCreateInfo{
+            .sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO,
+            .pNext = nullptr,
+            .flags = 0,
+            .queryType = VK_QUERY_TYPE_TIMESTAMP,
+            .queryCount = static_cast<u32>(STABLE_RING_SLOTS * 2),
+            .pipelineStatistics = 0,
+        });
+    }
+
+    stable.emplace(std::move(d));
+}
+
+void FrameGen::PollStableMetrics(const Device& device) {
+    if (!stable) {
+        return;
+    }
+    while (stable->next_poll_seq < stable->next_dispatch_seq) {
+        const size_t slot = static_cast<size_t>(stable->next_poll_seq % STABLE_RING_SLOTS);
+        if (!stable->slot_pending[slot] || !scheduler.IsFree(stable->slot_ticks[slot])) {
+            break;
+        }
+        stable->slot_pending[slot] = false;
+        ++stable->next_poll_seq;
+
+        stable->metrics_buffer.Invalidate();
+        const std::span<u8> mapped = stable->metrics_buffer.Mapped();
+        const size_t byte_off = static_cast<size_t>(STABLE_SLOT_STRIDE * slot);
+        if (mapped.size() < byte_off + sizeof(StableMetricsData)) {
+            continue;
+        }
+        StableMetricsData m{};
+        std::memcpy(&m, mapped.data() + byte_off, sizeof(m));
+        if (m.total_blocks == 0) {
+            continue;
+        }
+
+        const f64 mad_pct =
+            (static_cast<f64>(m.mad_sum) / (static_cast<f64>(m.total_blocks) * 65535.0)) * 100.0;
+        const f64 exceed_pct =
+            (static_cast<f64>(m.exceed_blocks) / static_cast<f64>(m.total_blocks)) * 100.0;
+        const u32 thresh = Settings::values.frame_gen_stable_threshold.GetValue();
+
+        if (exceed_pct >= static_cast<f64>(thresh)) {
+            stable_fallback_active = true;
+            stable_calm_streak = 0;
+        } else if (stable_fallback_active) {
+            if (++stable_calm_streak >= STABLE_EXIT_CALM_FRAMES) {
+                stable_fallback_active = false;
+                stable_calm_streak = 0;
+            }
+        }
+
+        if (stable->timestamp_pool) {
+            std::array<u64, 2> ts{};
+            const VkResult res = device.GetLogical().GetQueryPoolResults(
+                *stable->timestamp_pool, static_cast<u32>(slot * 2), 2, sizeof(ts), ts.data(),
+                sizeof(u64), VK_QUERY_RESULT_64_BIT);
+            if (res == VK_SUCCESS && ts[1] >= ts[0]) {
+                stat_gpu_ms_sum += static_cast<f64>(ts[1] - ts[0]) * stable->timestamp_period_ns * 1e-6;
+                ++stat_gpu_samples;
+            }
+        }
+
+        ++stat_frames;
+        if (stable_fallback_active) {
+            ++stat_fallbacks;
+        }
+        stat_mad_sum += mad_pct;
+        stat_exceed_sum += exceed_pct;
+
+        if (stat_frames >= 60) {
+            const f64 fb_pct = (static_cast<f64>(stat_fallbacks) / static_cast<f64>(stat_frames)) * 100.0;
+            const f64 avg_mad = stat_mad_sum / static_cast<f64>(stat_frames);
+            const f64 avg_exc = stat_exceed_sum / static_cast<f64>(stat_frames);
+            const f64 avg_gpu = stat_gpu_samples > 0
+                                    ? (stat_gpu_ms_sum / static_cast<f64>(stat_gpu_samples))
+                                    : 0.0;
+            LOG_WARNING(Render_Vulkan,
+                        "FG_STABLE frames={} fallback={:.1f}% mad={:.2f}% exceed={:.1f}% "
+                        "thresh={}% gpu_ms={:.3f} active={}",
+                        stat_frames, fb_pct, avg_mad, avg_exc, thresh, avg_gpu,
+                        stable_fallback_active ? 1 : 0);
+            stat_frames = 0;
+            stat_fallbacks = 0;
+            stat_mad_sum = 0.0;
+            stat_exceed_sum = 0.0;
+            stat_gpu_ms_sum = 0.0;
+            stat_gpu_samples = 0;
+        }
+    }
+}
+
+void FrameGen::DispatchStableDiff(vk::CommandBuffer cmdbuf, u64 count, size_t slot,
+                                  VkExtent2D extent) {
+    if (!stable) {
+        return;
+    }
+    const u32 grid_w = std::max(1u, extent.width / 8u);
+    const u32 grid_h = std::max(1u, extent.height / 8u);
+    const VkDeviceSize byte_off = STABLE_SLOT_STRIDE * slot;
+
+    if (stable->timestamp_pool) {
+        cmdbuf.ResetQueryPool(*stable->timestamp_pool, static_cast<u32>(slot * 2), 2);
+        cmdbuf.WriteTimestamp(VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, *stable->timestamp_pool,
+                              static_cast<u32>(slot * 2));
+    }
+
+    cmdbuf.FillBuffer(*stable->metrics_buffer, byte_off, STABLE_SLOT_STRIDE, 0);
+
+    const VkBufferMemoryBarrier fill_barrier{
+        .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
+        .pNext = nullptr,
+        .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+        .dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT,
+        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .buffer = *stable->metrics_buffer,
+        .offset = byte_off,
+        .size = STABLE_SLOT_STRIDE,
+    };
+    cmdbuf.PipelineBarrier(VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0,
+                           {}, fill_barrier, {});
+
+    const StablePushConstants push{
+        .grid_w = grid_w,
+        .grid_h = grid_h,
+        .block_diff_thresh = STABLE_BLOCK_LUMA_THRESH,
+        .pad = 0,
+    };
+    const size_t parity = static_cast<size_t>(count % 2);
+    cmdbuf.BindPipeline(VK_PIPELINE_BIND_POINT_COMPUTE, *stable->pipeline);
+    cmdbuf.BindDescriptorSets(VK_PIPELINE_BIND_POINT_COMPUTE, *stable->pipeline_layout, 0,
+                              stable->descriptor_sets[slot * 2 + parity], {});
+    cmdbuf.PushConstants(*stable->pipeline_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push),
+                         &push);
+    cmdbuf.Dispatch((grid_w + 15u) / 16u, (grid_h + 15u) / 16u, 1u);
+
+    const VkBufferMemoryBarrier host_barrier{
+        .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
+        .pNext = nullptr,
+        .srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT,
+        .dstAccessMask = VK_ACCESS_HOST_READ_BIT,
+        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .buffer = *stable->metrics_buffer,
+        .offset = byte_off,
+        .size = STABLE_SLOT_STRIDE,
+    };
+    cmdbuf.PipelineBarrier(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, {},
+                           host_barrier, {});
+
+    if (stable->timestamp_pool) {
+        cmdbuf.WriteTimestamp(VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, *stable->timestamp_pool,
+                              static_cast<u32>(slot * 2 + 1));
+    }
 }
 
 void FrameGen::DumpDebugImages(u64 count) {

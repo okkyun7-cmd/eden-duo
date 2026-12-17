@@ -1,0 +1,63 @@
+// SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#version 450
+
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
+
+layout(set = 0, binding = 0) uniform sampler2D prev_img;
+layout(set = 0, binding = 1) uniform sampler2D cur_img;
+layout(set = 0, binding = 2, std430) buffer Metrics {
+    uint mad_sum;
+    uint exceed_blocks;
+    uint total_blocks;
+    uint pad;
+} metrics;
+
+layout(push_constant) uniform PushConstants {
+    uvec2 grid_size;
+    float block_diff_thresh;
+    uint pad;
+} pc;
+
+shared uint s_mad[256];
+shared uint s_exc[256];
+shared uint s_cnt[256];
+
+void main() {
+    uint lid = gl_LocalInvocationIndex;
+    uvec2 gid = gl_GlobalInvocationID.xy;
+
+    if (gid.x < pc.grid_size.x && gid.y < pc.grid_size.y) {
+        vec2 uv = (vec2(gid) + vec2(0.5)) / vec2(pc.grid_size);
+        vec3 p = texture(prev_img, uv).rgb;
+        vec3 c = texture(cur_img, uv).rgb;
+        float lp = dot(p, vec3(0.299, 0.587, 0.114));
+        float lc = dot(c, vec3(0.299, 0.587, 0.114));
+        float d = abs(lc - lp);
+        s_mad[lid] = uint(clamp(d, 0.0, 1.0) * 65535.0 + 0.5);
+        s_exc[lid] = (d > pc.block_diff_thresh) ? 1u : 0u;
+        s_cnt[lid] = 1u;
+    } else {
+        s_mad[lid] = 0u;
+        s_exc[lid] = 0u;
+        s_cnt[lid] = 0u;
+    }
+
+    barrier();
+
+    for (uint stride = 128u; stride > 0u; stride >>= 1u) {
+        if (lid < stride) {
+            s_mad[lid] += s_mad[lid + stride];
+            s_exc[lid] += s_exc[lid + stride];
+            s_cnt[lid] += s_cnt[lid + stride];
+        }
+        barrier();
+    }
+
+    if (lid == 0u && s_cnt[0] > 0u) {
+        atomicAdd(metrics.mad_sum, s_mad[0]);
+        atomicAdd(metrics.exceed_blocks, s_exc[0]);
+        atomicAdd(metrics.total_blocks, s_cnt[0]);
+    }
+}

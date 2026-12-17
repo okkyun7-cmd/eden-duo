@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <array>
 #include <optional>
 
 #include "common/common_types.h"
@@ -31,7 +32,29 @@ public:
     void GenerateInto(const Device& device, Frame* destination, size_t generation);
 
 private:
+    static constexpr size_t STABLE_RING_SLOTS = 3;
+
+    struct StableDetector {
+        vk::Sampler sampler;
+        vk::ShaderModule shader;
+        vk::DescriptorSetLayout set_layout;
+        vk::PipelineLayout pipeline_layout;
+        vk::Pipeline pipeline;
+        vk::DescriptorPool descriptor_pool;
+        vk::DescriptorSets descriptor_sets;
+        vk::Buffer metrics_buffer;
+        vk::QueryPool timestamp_pool;
+        f64 timestamp_period_ns{};
+        std::array<u64, STABLE_RING_SLOTS> slot_ticks{};
+        std::array<bool, STABLE_RING_SLOTS> slot_pending{};
+        u64 next_poll_seq{};
+        u64 next_dispatch_seq{};
+    };
+
     void Rebuild(const Device& device, VkExtent2D extent, VkFormat format, f32 flow_scale);
+    void InitStableDetector(const Device& device);
+    void PollStableMetrics(const Device& device);
+    void DispatchStableDiff(vk::CommandBuffer cmdbuf, u64 count, size_t slot, VkExtent2D extent);
     void DumpDebugImages(u64 count);
 
     MemoryAllocator& memory_allocator;
@@ -39,6 +62,7 @@ private:
 
     std::optional<LsfgShaders> shaders;
     std::optional<LsfgChain> chain;
+    std::optional<StableDetector> stable;
     FrameGenPacer pacer;
     FrameGenPlan plan{};
     VkExtent2D peak_guest_extent{};
@@ -52,6 +76,15 @@ private:
     bool generated{};
     bool unavailable{};
     bool dumped{};
+
+    bool stable_fallback_active{};
+    u32 stable_calm_streak{};
+    u64 stat_frames{};
+    u64 stat_fallbacks{};
+    f64 stat_mad_sum{};
+    f64 stat_exceed_sum{};
+    f64 stat_gpu_ms_sum{};
+    u64 stat_gpu_samples{};
 };
 
 } // namespace Vulkan

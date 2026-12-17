@@ -398,6 +398,12 @@
     <string name="frame_gen_flow_scale_auto_description">Estimate motion at the resolution the game actually renders instead of the upscaled output. Costs nothing in accuracy, since upscaling adds no motion detail.</string>
     <string name="frame_gen_flow_scale">Motion estimation resolution</string>
     <string name="frame_gen_flow_scale_description">Resolution of the optical flow pass, as a fraction of the output. Lowering it is the cheapest way to reclaim performance.</string>
+    <string name="frame_gen_mode">Frame generation mode</string>
+    <string name="frame_gen_mode_description">Standard uses LSFG optical flow on every frame. Stable falls back to showing the real frame during rapid camera rotation or scene cuts to prevent ghosting.</string>
+    <string name="frame_gen_mode_standard">LSFG Standard</string>
+    <string name="frame_gen_mode_stable">LSFG Stable</string>
+    <string name="frame_gen_stable_threshold">Stable fallback threshold</string>
+    <string name="frame_gen_stable_threshold_description">Percentage of changed 1/8-resolution luma blocks that triggers real-frame fallback in Stable mode. Lower values trigger fallback more often.</string>
     <string name="frame_gen_unsupported">Frame generation unavailable</string>
     <string name="frame_gen_unsupported_description">This GPU driver lacks the Vulkan memory model or half precision (float16) support that the Lossless Scaling shaders require.</string>
     <string name="lossless_scaling_setup_description">Optional. Provide your own Lossless.dll to enable frame generation later</string>

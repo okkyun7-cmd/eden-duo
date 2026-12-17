@@ -110,6 +110,13 @@ class SettingsFragmentPresenter(
             }
 
             add(BooleanSetting.RENDERER_FRAME_GEN.key)
+            add(IntSetting.RENDERER_FRAME_GEN_MODE.key)
+            if (IntSetting.RENDERER_FRAME_GEN_MODE.getInt(
+                    getNeedsGlobalForKey(IntSetting.RENDERER_FRAME_GEN_MODE.key)
+                ) == 1
+            ) {
+                add(IntSetting.RENDERER_FRAME_GEN_STABLE_THRESHOLD.key)
+            }
             add(IntSetting.RENDERER_FRAME_GEN_TARGET_RATE.key)
             if (IntSetting.RENDERER_FRAME_GEN_TARGET_RATE.getInt(
                     getNeedsGlobalForKey(IntSetting.RENDERER_FRAME_GEN_TARGET_RATE.key)
