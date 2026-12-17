@@ -125,7 +125,8 @@ abstract class SettingsItem(
             BooleanSetting.RENDERER_FRAME_GEN_FLOW_SCALE_AUTO.key,
             IntSetting.RENDERER_FRAME_GEN_FLOW_SCALE.key,
             IntSetting.RENDERER_FRAME_GEN_MODE.key,
-            IntSetting.RENDERER_FRAME_GEN_STABLE_MOTION_PCT.key
+            IntSetting.RENDERER_FRAME_GEN_STABLE_STICK_PCT.key,
+            IntSetting.RENDERER_FRAME_GEN_STABLE_RELEASE_MS.key
         )
 
         const val TYPE_HEADER = 0
@@ -670,12 +671,22 @@ abstract class SettingsItem(
             )
             put(
                 SliderSetting(
-                    IntSetting.RENDERER_FRAME_GEN_STABLE_MOTION_PCT,
-                    titleId = R.string.frame_gen_stable_motion_pct,
-                    descriptionId = R.string.frame_gen_stable_motion_pct_description,
-                    min = 1,
-                    max = 10,
+                    IntSetting.RENDERER_FRAME_GEN_STABLE_STICK_PCT,
+                    titleId = R.string.frame_gen_stable_stick_pct,
+                    descriptionId = R.string.frame_gen_stable_stick_pct_description,
+                    min = 10,
+                    max = 100,
                     units = "%"
+                )
+            )
+            put(
+                SliderSetting(
+                    IntSetting.RENDERER_FRAME_GEN_STABLE_RELEASE_MS,
+                    titleId = R.string.frame_gen_stable_release_ms,
+                    descriptionId = R.string.frame_gen_stable_release_ms_description,
+                    min = 0,
+                    max = 500,
+                    units = "ms"
                 )
             )
             put(

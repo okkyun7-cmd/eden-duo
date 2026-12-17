@@ -550,14 +550,25 @@ struct Values {
                                                 false,
                                                 &frame_gen};
 
-    SwitchableSetting<u32, true> frame_gen_stable_motion_pct{linkage,
-                                                             3,
-                                                             1,
-                                                             10,
-                                                             "frame_gen_stable_motion_pct",
+    SwitchableSetting<u32, true> frame_gen_stable_stick_pct{linkage,
+                                                            60,
+                                                            10,
+                                                            100,
+                                                            "frame_gen_stable_stick_pct",
+                                                            Category::Renderer,
+                                                            Specialization::Countable |
+                                                                Specialization::Percentage,
+                                                            true,
+                                                            true,
+                                                            &frame_gen};
+
+    SwitchableSetting<u32, true> frame_gen_stable_release_ms{linkage,
+                                                             150,
+                                                             0,
+                                                             500,
+                                                             "frame_gen_stable_release_ms",
                                                              Category::Renderer,
-                                                             Specialization::Countable |
-                                                                 Specialization::Percentage,
+                                                             Specialization::Countable,
                                                              true,
                                                              true,
                                                              &frame_gen};

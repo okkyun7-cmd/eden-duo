@@ -6,9 +6,11 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <common/scope_exit.h>
 
 #include <ranges>
+#include "common/frame_gen_input.h"
 #include "common/thread.h"
 #include "common/assert.h"
 #include "hid_core/frontend/emulated_controller.h"
@@ -974,6 +976,12 @@ void EmulatedController::SetStick(const Common::Input::CallbackStatus& callback,
         controller.npad_button_state.stick_r_up.Assign(controller.stick_values[index].up);
         controller.npad_button_state.stick_r_right.Assign(controller.stick_values[index].right);
         controller.npad_button_state.stick_r_down.Assign(controller.stick_values[index].down);
+        if (npad_id_type == NpadIdType::Player1 || npad_id_type == NpadIdType::Handheld) {
+            const f32 sx = controller.stick_values[index].x.value;
+            const f32 sy = controller.stick_values[index].y.value;
+            Common::SetPrimaryRightStickMagnitude(npad_id_type == NpadIdType::Handheld,
+                                                  std::hypot(sx, sy));
+        }
         break;
     }
 }
