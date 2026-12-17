@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -12,6 +14,7 @@
 #include "common/logging.h"
 #include "common/settings.h"
 #include "video_core/host_shaders/vulkan_fg_stable_diff_comp_spv.h"
+#include "video_core/host_shaders/vulkan_fg_stable_luma_comp_spv.h"
 #include "video_core/renderer_vulkan/present/frame_gen.h"
 #include "video_core/renderer_vulkan/present/util.h"
 #include "video_core/renderer_vulkan/vk_present_manager.h"
@@ -27,21 +30,25 @@ constexpr u64 LSFG_REQUIRED_FRAMES = 2;
 constexpr u32 LSFG_RECURRENCE_FRAMES = 2;
 constexpr u32 STABLE_MODE_ID = 1;
 constexpr u32 STABLE_EXIT_CALM_FRAMES = 3;
-constexpr f32 STABLE_BLOCK_LUMA_THRESH = 0.08f;
-constexpr VkDeviceSize STABLE_SLOT_STRIDE = 16;
+constexpr size_t STABLE_DX_COUNT = 13; // -6 .. +6
+constexpr size_t STABLE_DY_COUNT = 5;  // -2 .. +2
+constexpr size_t STABLE_CAND_COUNT = STABLE_DX_COUNT * STABLE_DY_COUNT; // 65
+constexpr size_t STABLE_ZERO_IDX = 2 * STABLE_DX_COUNT + 6;             // dx=0, dy=0 -> 32
+constexpr f64 STABLE_TRUST_RATIO = 0.7;
+constexpr f64 STABLE_STATIC_SAD_MIN = 0.002;
+constexpr VkDeviceSize STABLE_SLOT_BYTES = STABLE_CAND_COUNT * 8; // 520 bytes
+constexpr VkDeviceSize STABLE_SLOT_STRIDE = 768;                  // 256-byte aligned
 
 struct StablePushConstants {
     u32 grid_w;
     u32 grid_h;
-    f32 block_diff_thresh;
-    u32 pad;
+    u32 pad0;
+    u32 pad1;
 };
 
-struct StableMetricsData {
-    u32 mad_sum;
-    u32 exceed_blocks;
-    u32 total_blocks;
-    u32 pad;
+struct StableCandidateData {
+    u32 sad_sum;
+    u32 overlap_cnt;
 };
 
 [[nodiscard]] f32 ManualFlowScale() {
@@ -415,38 +422,71 @@ void FrameGen::InitStableDetector(const Device& device) {
     }
     StableDetector d{};
     d.sampler = CreateWrappedSampler(device, VK_FILTER_LINEAR);
-    d.shader = CreateWrappedShaderModule(device, VULKAN_FG_STABLE_DIFF_COMP_SPV);
+    d.grid_extent = VkExtent2D{
+        .width = std::max(1u, built_extent.width / 8u),
+        .height = std::max(1u, built_extent.height / 8u),
+    };
+    d.prev_luma = LsfgImage(device, memory_allocator, d.grid_extent, VK_FORMAT_R8_UNORM);
+    d.cur_luma = LsfgImage(device, memory_allocator, d.grid_extent, VK_FORMAT_R8_UNORM);
 
-    const std::array<VkDescriptorType, 3> types{
+    d.luma_shader = CreateWrappedShaderModule(device, VULKAN_FG_STABLE_LUMA_COMP_SPV);
+    d.diff_shader = CreateWrappedShaderModule(device, VULKAN_FG_STABLE_DIFF_COMP_SPV);
+
+    const std::array<VkDescriptorType, 4> luma_types{
         VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
         VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+        VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
+        VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
+    };
+    d.luma_set_layout =
+        CreateWrappedDescriptorSetLayout(device, luma_types, VK_SHADER_STAGE_COMPUTE_BIT);
+
+    const std::array<VkDescriptorType, 3> diff_types{
+        VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
+        VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
         VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
     };
-    d.set_layout = CreateWrappedDescriptorSetLayout(device, types, VK_SHADER_STAGE_COMPUTE_BIT);
+    d.diff_set_layout =
+        CreateWrappedDescriptorSetLayout(device, diff_types, VK_SHADER_STAGE_COMPUTE_BIT);
 
     const VkPushConstantRange push_range{
         .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT,
         .offset = 0,
         .size = sizeof(StablePushConstants),
     };
-    const VkDescriptorSetLayout layout_handle = *d.set_layout;
-    d.pipeline_layout = device.GetLogical().CreatePipelineLayout(VkPipelineLayoutCreateInfo{
+    const VkDescriptorSetLayout luma_layout_h = *d.luma_set_layout;
+    d.luma_pipeline_layout = device.GetLogical().CreatePipelineLayout(VkPipelineLayoutCreateInfo{
         .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
         .pNext = nullptr,
         .flags = 0,
         .setLayoutCount = 1,
-        .pSetLayouts = &layout_handle,
+        .pSetLayouts = &luma_layout_h,
         .pushConstantRangeCount = 1,
         .pPushConstantRanges = &push_range,
     });
-    d.pipeline = CreateWrappedComputePipeline(device, d.pipeline_layout, *d.shader);
+    d.luma_pipeline = CreateWrappedComputePipeline(device, d.luma_pipeline_layout, *d.luma_shader);
 
-    constexpr size_t total_sets = STABLE_RING_SLOTS * 2;
+    const VkDescriptorSetLayout diff_layout_h = *d.diff_set_layout;
+    d.diff_pipeline_layout = device.GetLogical().CreatePipelineLayout(VkPipelineLayoutCreateInfo{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+        .pNext = nullptr,
+        .flags = 0,
+        .setLayoutCount = 1,
+        .pSetLayouts = &diff_layout_h,
+        .pushConstantRangeCount = 1,
+        .pPushConstantRanges = &push_range,
+    });
+    d.diff_pipeline = CreateWrappedComputePipeline(device, d.diff_pipeline_layout, *d.diff_shader);
+
+    constexpr size_t total_sets = 2 + STABLE_RING_SLOTS;
     d.descriptor_pool = CreateWrappedDescriptorPool(
-        device, total_sets * 3, total_sets,
-        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER});
-    const std::vector<VkDescriptorSetLayout> layouts(total_sets, *d.set_layout);
-    d.descriptor_sets = CreateWrappedDescriptorSets(d.descriptor_pool, layouts);
+        device, 2 * 4 + STABLE_RING_SLOTS * 3, total_sets,
+        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
+         VK_DESCRIPTOR_TYPE_STORAGE_BUFFER});
+    const std::vector<VkDescriptorSetLayout> luma_layouts(2, *d.luma_set_layout);
+    d.luma_sets = CreateWrappedDescriptorSets(d.descriptor_pool, luma_layouts);
+    const std::vector<VkDescriptorSetLayout> diff_layouts(STABLE_RING_SLOTS, *d.diff_set_layout);
+    d.diff_sets = CreateWrappedDescriptorSets(d.descriptor_pool, diff_layouts);
 
     const VkBufferCreateInfo buf_ci{
         .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
@@ -460,64 +500,128 @@ void FrameGen::InitStableDetector(const Device& device) {
     };
     d.metrics_buffer = memory_allocator.CreateBuffer(buf_ci, MemoryUsage::Download);
 
+    const VkDescriptorImageInfo prev_luma_info{
+        .sampler = VK_NULL_HANDLE,
+        .imageView = d.prev_luma.View(),
+        .imageLayout = VK_IMAGE_LAYOUT_GENERAL,
+    };
+    const VkDescriptorImageInfo cur_luma_info{
+        .sampler = VK_NULL_HANDLE,
+        .imageView = d.cur_luma.View(),
+        .imageLayout = VK_IMAGE_LAYOUT_GENERAL,
+    };
+
+    for (size_t parity = 0; parity < 2; ++parity) {
+        const VkDescriptorSet set = d.luma_sets[parity];
+        const VkDescriptorImageInfo prev_info{
+            .sampler = *d.sampler,
+            .imageView = chain->Input(1 - parity).View(),
+            .imageLayout = VK_IMAGE_LAYOUT_GENERAL,
+        };
+        const VkDescriptorImageInfo cur_info{
+            .sampler = *d.sampler,
+            .imageView = chain->Input(parity).View(),
+            .imageLayout = VK_IMAGE_LAYOUT_GENERAL,
+        };
+        const std::array<VkWriteDescriptorSet, 4> writes{{
+            {
+                .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+                .pNext = nullptr,
+                .dstSet = set,
+                .dstBinding = 0,
+                .dstArrayElement = 0,
+                .descriptorCount = 1,
+                .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                .pImageInfo = &prev_info,
+                .pBufferInfo = nullptr,
+                .pTexelBufferView = nullptr,
+            },
+            {
+                .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+                .pNext = nullptr,
+                .dstSet = set,
+                .dstBinding = 1,
+                .dstArrayElement = 0,
+                .descriptorCount = 1,
+                .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                .pImageInfo = &cur_info,
+                .pBufferInfo = nullptr,
+                .pTexelBufferView = nullptr,
+            },
+            {
+                .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+                .pNext = nullptr,
+                .dstSet = set,
+                .dstBinding = 2,
+                .dstArrayElement = 0,
+                .descriptorCount = 1,
+                .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
+                .pImageInfo = &prev_luma_info,
+                .pBufferInfo = nullptr,
+                .pTexelBufferView = nullptr,
+            },
+            {
+                .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+                .pNext = nullptr,
+                .dstSet = set,
+                .dstBinding = 3,
+                .dstArrayElement = 0,
+                .descriptorCount = 1,
+                .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
+                .pImageInfo = &cur_luma_info,
+                .pBufferInfo = nullptr,
+                .pTexelBufferView = nullptr,
+            },
+        }};
+        device.GetLogical().UpdateDescriptorSets(writes, {});
+    }
+
     for (size_t slot = 0; slot < STABLE_RING_SLOTS; ++slot) {
-        for (size_t parity = 0; parity < 2; ++parity) {
-            const VkDescriptorSet set = d.descriptor_sets[slot * 2 + parity];
-            const VkDescriptorImageInfo prev_info{
-                .sampler = *d.sampler,
-                .imageView = chain->Input(1 - parity).View(),
-                .imageLayout = VK_IMAGE_LAYOUT_GENERAL,
-            };
-            const VkDescriptorImageInfo cur_info{
-                .sampler = *d.sampler,
-                .imageView = chain->Input(parity).View(),
-                .imageLayout = VK_IMAGE_LAYOUT_GENERAL,
-            };
-            const VkDescriptorBufferInfo buf_info{
-                .buffer = *d.metrics_buffer,
-                .offset = STABLE_SLOT_STRIDE * slot,
-                .range = STABLE_SLOT_STRIDE,
-            };
-            const std::array<VkWriteDescriptorSet, 3> writes{{
-                {
-                    .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-                    .pNext = nullptr,
-                    .dstSet = set,
-                    .dstBinding = 0,
-                    .dstArrayElement = 0,
-                    .descriptorCount = 1,
-                    .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                    .pImageInfo = &prev_info,
-                    .pBufferInfo = nullptr,
-                    .pTexelBufferView = nullptr,
-                },
-                {
-                    .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-                    .pNext = nullptr,
-                    .dstSet = set,
-                    .dstBinding = 1,
-                    .dstArrayElement = 0,
-                    .descriptorCount = 1,
-                    .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                    .pImageInfo = &cur_info,
-                    .pBufferInfo = nullptr,
-                    .pTexelBufferView = nullptr,
-                },
-                {
-                    .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-                    .pNext = nullptr,
-                    .dstSet = set,
-                    .dstBinding = 2,
-                    .dstArrayElement = 0,
-                    .descriptorCount = 1,
-                    .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
-                    .pImageInfo = nullptr,
-                    .pBufferInfo = &buf_info,
-                    .pTexelBufferView = nullptr,
-                },
-            }};
-            device.GetLogical().UpdateDescriptorSets(writes, {});
-        }
+        const VkDescriptorSet set = d.diff_sets[slot];
+        const VkDescriptorBufferInfo buf_info{
+            .buffer = *d.metrics_buffer,
+            .offset = STABLE_SLOT_STRIDE * slot,
+            .range = STABLE_SLOT_BYTES,
+        };
+        const std::array<VkWriteDescriptorSet, 3> writes{{
+            {
+                .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+                .pNext = nullptr,
+                .dstSet = set,
+                .dstBinding = 0,
+                .dstArrayElement = 0,
+                .descriptorCount = 1,
+                .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
+                .pImageInfo = &prev_luma_info,
+                .pBufferInfo = nullptr,
+                .pTexelBufferView = nullptr,
+            },
+            {
+                .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+                .pNext = nullptr,
+                .dstSet = set,
+                .dstBinding = 1,
+                .dstArrayElement = 0,
+                .descriptorCount = 1,
+                .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
+                .pImageInfo = &cur_luma_info,
+                .pBufferInfo = nullptr,
+                .pTexelBufferView = nullptr,
+            },
+            {
+                .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+                .pNext = nullptr,
+                .dstSet = set,
+                .dstBinding = 2,
+                .dstArrayElement = 0,
+                .descriptorCount = 1,
+                .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+                .pImageInfo = nullptr,
+                .pBufferInfo = &buf_info,
+                .pTexelBufferView = nullptr,
+            },
+        }};
+        device.GetLogical().UpdateDescriptorSets(writes, {});
     }
 
     const auto limits = device.GetPhysical().GetProperties().limits;
@@ -554,22 +658,55 @@ void FrameGen::PollStableMetrics(const Device& device) {
         stable->metrics_buffer.Invalidate();
         const std::span<u8> mapped = stable->metrics_buffer.Mapped();
         const size_t byte_off = static_cast<size_t>(STABLE_SLOT_STRIDE * slot);
-        if (mapped.size() < byte_off + sizeof(StableMetricsData)) {
+        if (mapped.size() < byte_off + STABLE_SLOT_BYTES) {
             continue;
         }
-        StableMetricsData m{};
-        std::memcpy(&m, mapped.data() + byte_off, sizeof(m));
-        if (m.total_blocks == 0) {
+        std::array<StableCandidateData, STABLE_CAND_COUNT> cands{};
+        std::memcpy(cands.data(), mapped.data() + byte_off, STABLE_SLOT_BYTES);
+
+        if (cands[STABLE_ZERO_IDX].overlap_cnt == 0) {
             continue;
         }
+        const f64 sad0 = static_cast<f64>(cands[STABLE_ZERO_IDX].sad_sum) /
+                         (static_cast<f64>(cands[STABLE_ZERO_IDX].overlap_cnt) * 16384.0);
 
-        const f64 mad_pct =
-            (static_cast<f64>(m.mad_sum) / (static_cast<f64>(m.total_blocks) * 65535.0)) * 100.0;
-        const f64 exceed_pct =
-            (static_cast<f64>(m.exceed_blocks) / static_cast<f64>(m.total_blocks)) * 100.0;
-        const u32 thresh = Settings::values.frame_gen_stable_threshold.GetValue();
+        size_t best_idx = STABLE_ZERO_IDX;
+        f64 best_sad = sad0;
+        for (size_t k = 0; k < STABLE_CAND_COUNT; ++k) {
+            if (cands[k].overlap_cnt == 0) {
+                continue;
+            }
+            const f64 s = static_cast<f64>(cands[k].sad_sum) /
+                          (static_cast<f64>(cands[k].overlap_cnt) * 16384.0);
+            if (s < best_sad) {
+                best_sad = s;
+                best_idx = k;
+            }
+        }
 
-        if (exceed_pct >= static_cast<f64>(thresh)) {
+        const int best_dx = static_cast<int>(best_idx % STABLE_DX_COUNT) - 6;
+        const int best_dy = static_cast<int>(best_idx / STABLE_DX_COUNT) - 2;
+        const bool at_edge = (std::abs(best_dx) == 6 || std::abs(best_dy) == 2);
+        const f64 ratio = (sad0 > 1e-6) ? (best_sad / sad0) : 1.0;
+        const f64 grid_w = static_cast<f64>(std::max(1u, stable->grid_extent.width));
+        const f64 move_pct = (std::hypot(static_cast<f64>(best_dx), static_cast<f64>(best_dy)) /
+                              grid_w) *
+                             100.0;
+        const u32 motion_limit = Settings::values.frame_gen_stable_motion_pct.GetValue();
+
+        bool trigger = false;
+        if (sad0 >= STABLE_STATIC_SAD_MIN) {
+            if (at_edge) {
+                // a. Best hit search boundary -> fast motion
+                trigger = true;
+            } else if (ratio <= STABLE_TRUST_RATIO && move_pct >= static_cast<f64>(motion_limit)) {
+                // b. Trusted shift exceeding screen-width motion limit
+                trigger = true;
+            }
+            // c. Low confidence (forward/zoom/clutter) -> do not trigger
+        }
+
+        if (trigger) {
             stable_fallback_active = true;
             stable_calm_streak = 0;
         } else if (stable_fallback_active) {
@@ -585,7 +722,8 @@ void FrameGen::PollStableMetrics(const Device& device) {
                 *stable->timestamp_pool, static_cast<u32>(slot * 2), 2, sizeof(ts), ts.data(),
                 sizeof(u64), VK_QUERY_RESULT_64_BIT);
             if (res == VK_SUCCESS && ts[1] >= ts[0]) {
-                stat_gpu_ms_sum += static_cast<f64>(ts[1] - ts[0]) * stable->timestamp_period_ns * 1e-6;
+                stat_gpu_ms_sum +=
+                    static_cast<f64>(ts[1] - ts[0]) * stable->timestamp_period_ns * 1e-6;
                 ++stat_gpu_samples;
             }
         }
@@ -594,25 +732,37 @@ void FrameGen::PollStableMetrics(const Device& device) {
         if (stable_fallback_active) {
             ++stat_fallbacks;
         }
-        stat_mad_sum += mad_pct;
-        stat_exceed_sum += exceed_pct;
+        if (at_edge && sad0 >= STABLE_STATIC_SAD_MIN) {
+            ++stat_edge_hits;
+        }
+        stat_abs_dx_sum += static_cast<f64>(std::abs(best_dx));
+        stat_abs_dy_sum += static_cast<f64>(std::abs(best_dy));
+        stat_move_pct_sum += move_pct;
+        stat_ratio_sum += ratio;
 
         if (stat_frames >= 60) {
-            const f64 fb_pct = (static_cast<f64>(stat_fallbacks) / static_cast<f64>(stat_frames)) * 100.0;
-            const f64 avg_mad = stat_mad_sum / static_cast<f64>(stat_frames);
-            const f64 avg_exc = stat_exceed_sum / static_cast<f64>(stat_frames);
+            const f64 n = static_cast<f64>(stat_frames);
+            const f64 fb_pct = (static_cast<f64>(stat_fallbacks) / n) * 100.0;
+            const f64 edge_pct = (static_cast<f64>(stat_edge_hits) / n) * 100.0;
+            const f64 avg_dx = stat_abs_dx_sum / n;
+            const f64 avg_dy = stat_abs_dy_sum / n;
+            const f64 avg_move = stat_move_pct_sum / n;
+            const f64 avg_ratio = stat_ratio_sum / n;
             const f64 avg_gpu = stat_gpu_samples > 0
                                     ? (stat_gpu_ms_sum / static_cast<f64>(stat_gpu_samples))
                                     : 0.0;
             LOG_WARNING(Render_Vulkan,
-                        "FG_STABLE frames={} fallback={:.1f}% mad={:.2f}% exceed={:.1f}% "
-                        "thresh={}% gpu_ms={:.3f} active={}",
-                        stat_frames, fb_pct, avg_mad, avg_exc, thresh, avg_gpu,
-                        stable_fallback_active ? 1 : 0);
+                        "FG_STABLE frames={} fallback={:.1f}% dx={:.2f} dy={:.2f} move={:.2f}% "
+                        "ratio={:.2f} edge={:.1f}% limit={}% gpu_ms={:.3f} active={}",
+                        stat_frames, fb_pct, avg_dx, avg_dy, avg_move, avg_ratio, edge_pct,
+                        motion_limit, avg_gpu, stable_fallback_active ? 1 : 0);
             stat_frames = 0;
             stat_fallbacks = 0;
-            stat_mad_sum = 0.0;
-            stat_exceed_sum = 0.0;
+            stat_edge_hits = 0;
+            stat_abs_dx_sum = 0.0;
+            stat_abs_dy_sum = 0.0;
+            stat_move_pct_sum = 0.0;
+            stat_ratio_sum = 0.0;
             stat_gpu_ms_sum = 0.0;
             stat_gpu_samples = 0;
         }
@@ -624,17 +774,23 @@ void FrameGen::DispatchStableDiff(vk::CommandBuffer cmdbuf, u64 count, size_t sl
     if (!stable) {
         return;
     }
-    const u32 grid_w = std::max(1u, extent.width / 8u);
-    const u32 grid_h = std::max(1u, extent.height / 8u);
+    const u32 grid_w = stable->grid_extent.width;
+    const u32 grid_h = stable->grid_extent.height;
     const VkDeviceSize byte_off = STABLE_SLOT_STRIDE * slot;
 
-    if (stable->timestamp_pool) {
-        cmdbuf.ResetQueryPool(*stable->timestamp_pool, static_cast<u32>(slot * 2), 2);
-        cmdbuf.WriteTimestamp(VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, *stable->timestamp_pool,
-                              static_cast<u32>(slot * 2));
-    }
+    // Transition 1/8 luma images to GENERAL for compute write
+    const std::array luma_init_barriers{
+        MakeTransitionBarrier(stable->prev_luma.Handle(), 0, VK_ACCESS_SHADER_WRITE_BIT,
+                              stable->prev_luma.Layout(), VK_IMAGE_LAYOUT_GENERAL),
+        MakeTransitionBarrier(stable->cur_luma.Handle(), 0, VK_ACCESS_SHADER_WRITE_BIT,
+                              stable->cur_luma.Layout(), VK_IMAGE_LAYOUT_GENERAL),
+    };
+    cmdbuf.PipelineBarrier(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                           VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, {}, {}, luma_init_barriers);
+    stable->prev_luma.SetLayout(VK_IMAGE_LAYOUT_GENERAL);
+    stable->cur_luma.SetLayout(VK_IMAGE_LAYOUT_GENERAL);
 
-    cmdbuf.FillBuffer(*stable->metrics_buffer, byte_off, STABLE_SLOT_STRIDE, 0);
+    cmdbuf.FillBuffer(*stable->metrics_buffer, byte_off, STABLE_SLOT_BYTES, 0);
 
     const VkBufferMemoryBarrier fill_barrier{
         .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
@@ -645,24 +801,58 @@ void FrameGen::DispatchStableDiff(vk::CommandBuffer cmdbuf, u64 count, size_t sl
         .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
         .buffer = *stable->metrics_buffer,
         .offset = byte_off,
-        .size = STABLE_SLOT_STRIDE,
+        .size = STABLE_SLOT_BYTES,
     };
     cmdbuf.PipelineBarrier(VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0,
                            {}, fill_barrier, {});
 
+    if (stable->timestamp_pool) {
+        cmdbuf.ResetQueryPool(*stable->timestamp_pool, static_cast<u32>(slot * 2), 2);
+        cmdbuf.WriteTimestamp(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, *stable->timestamp_pool,
+                              static_cast<u32>(slot * 2));
+    }
+
     const StablePushConstants push{
         .grid_w = grid_w,
         .grid_h = grid_h,
-        .block_diff_thresh = STABLE_BLOCK_LUMA_THRESH,
-        .pad = 0,
+        .pad0 = 0,
+        .pad1 = 0,
     };
+    const u32 gx = (grid_w + 15u) / 16u;
+    const u32 gy = (grid_h + 15u) / 16u;
+
+    // Pass 1: 1/8 luma (4-point average per block)
     const size_t parity = static_cast<size_t>(count % 2);
-    cmdbuf.BindPipeline(VK_PIPELINE_BIND_POINT_COMPUTE, *stable->pipeline);
-    cmdbuf.BindDescriptorSets(VK_PIPELINE_BIND_POINT_COMPUTE, *stable->pipeline_layout, 0,
-                              stable->descriptor_sets[slot * 2 + parity], {});
-    cmdbuf.PushConstants(*stable->pipeline_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push),
-                         &push);
-    cmdbuf.Dispatch((grid_w + 15u) / 16u, (grid_h + 15u) / 16u, 1u);
+    cmdbuf.BindPipeline(VK_PIPELINE_BIND_POINT_COMPUTE, *stable->luma_pipeline);
+    cmdbuf.BindDescriptorSets(VK_PIPELINE_BIND_POINT_COMPUTE, *stable->luma_pipeline_layout, 0,
+                              stable->luma_sets[parity], {});
+    cmdbuf.PushConstants(*stable->luma_pipeline_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0,
+                         sizeof(push), &push);
+    cmdbuf.Dispatch(gx, gy, 1u);
+
+    const std::array luma_read_barriers{
+        MakeTransitionBarrier(stable->prev_luma.Handle(), VK_ACCESS_SHADER_WRITE_BIT,
+                              VK_ACCESS_SHADER_READ_BIT, VK_IMAGE_LAYOUT_GENERAL,
+                              VK_IMAGE_LAYOUT_GENERAL),
+        MakeTransitionBarrier(stable->cur_luma.Handle(), VK_ACCESS_SHADER_WRITE_BIT,
+                              VK_ACCESS_SHADER_READ_BIT, VK_IMAGE_LAYOUT_GENERAL,
+                              VK_IMAGE_LAYOUT_GENERAL),
+    };
+    cmdbuf.PipelineBarrier(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                           VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, {}, {}, luma_read_barriers);
+
+    // Pass 2: 65 global shift candidates (dx in [-6..+6], dy in [-2..+2])
+    cmdbuf.BindPipeline(VK_PIPELINE_BIND_POINT_COMPUTE, *stable->diff_pipeline);
+    cmdbuf.BindDescriptorSets(VK_PIPELINE_BIND_POINT_COMPUTE, *stable->diff_pipeline_layout, 0,
+                              stable->diff_sets[slot], {});
+    cmdbuf.PushConstants(*stable->diff_pipeline_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0,
+                         sizeof(push), &push);
+    cmdbuf.Dispatch(gx, gy, static_cast<u32>(STABLE_CAND_COUNT));
+
+    if (stable->timestamp_pool) {
+        cmdbuf.WriteTimestamp(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, *stable->timestamp_pool,
+                              static_cast<u32>(slot * 2 + 1));
+    }
 
     const VkBufferMemoryBarrier host_barrier{
         .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
@@ -673,15 +863,10 @@ void FrameGen::DispatchStableDiff(vk::CommandBuffer cmdbuf, u64 count, size_t sl
         .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
         .buffer = *stable->metrics_buffer,
         .offset = byte_off,
-        .size = STABLE_SLOT_STRIDE,
+        .size = STABLE_SLOT_BYTES,
     };
     cmdbuf.PipelineBarrier(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, {},
                            host_barrier, {});
-
-    if (stable->timestamp_pool) {
-        cmdbuf.WriteTimestamp(VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, *stable->timestamp_pool,
-                              static_cast<u32>(slot * 2 + 1));
-    }
 }
 
 void FrameGen::DumpDebugImages(u64 count) {

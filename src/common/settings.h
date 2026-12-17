@@ -550,17 +550,17 @@ struct Values {
                                                 false,
                                                 &frame_gen};
 
-    SwitchableSetting<u32, true> frame_gen_stable_threshold{linkage,
-                                                            25,
-                                                            1,
-                                                            100,
-                                                            "frame_gen_stable_threshold",
-                                                            Category::Renderer,
-                                                            Specialization::Countable |
-                                                                Specialization::Percentage,
-                                                            true,
-                                                            true,
-                                                            &frame_gen};
+    SwitchableSetting<u32, true> frame_gen_stable_motion_pct{linkage,
+                                                             3,
+                                                             1,
+                                                             10,
+                                                             "frame_gen_stable_motion_pct",
+                                                             Category::Renderer,
+                                                             Specialization::Countable |
+                                                                 Specialization::Percentage,
+                                                             true,
+                                                             true,
+                                                             &frame_gen};
 
     SwitchableSetting<bool> use_asynchronous_gpu_emulation{linkage, true, "use_asynchronous_gpu_emulation",
                                                            Category::Renderer};

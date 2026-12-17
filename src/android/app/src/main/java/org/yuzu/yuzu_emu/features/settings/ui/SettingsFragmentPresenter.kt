@@ -115,7 +115,7 @@ class SettingsFragmentPresenter(
                     getNeedsGlobalForKey(IntSetting.RENDERER_FRAME_GEN_MODE.key)
                 ) == 1
             ) {
-                add(IntSetting.RENDERER_FRAME_GEN_STABLE_THRESHOLD.key)
+                add(IntSetting.RENDERER_FRAME_GEN_STABLE_MOTION_PCT.key)
             }
             add(IntSetting.RENDERER_FRAME_GEN_TARGET_RATE.key)
             if (IntSetting.RENDERER_FRAME_GEN_TARGET_RATE.getInt(

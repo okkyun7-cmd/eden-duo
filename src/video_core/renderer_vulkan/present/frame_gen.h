@@ -37,12 +37,20 @@ private:
 
     struct StableDetector {
         vk::Sampler sampler;
-        vk::ShaderModule shader;
-        vk::DescriptorSetLayout set_layout;
-        vk::PipelineLayout pipeline_layout;
-        vk::Pipeline pipeline;
+        LsfgImage prev_luma;
+        LsfgImage cur_luma;
+        VkExtent2D grid_extent{};
+        vk::ShaderModule luma_shader;
+        vk::ShaderModule diff_shader;
+        vk::DescriptorSetLayout luma_set_layout;
+        vk::DescriptorSetLayout diff_set_layout;
+        vk::PipelineLayout luma_pipeline_layout;
+        vk::PipelineLayout diff_pipeline_layout;
+        vk::Pipeline luma_pipeline;
+        vk::Pipeline diff_pipeline;
         vk::DescriptorPool descriptor_pool;
-        vk::DescriptorSets descriptor_sets;
+        vk::DescriptorSets luma_sets;
+        vk::DescriptorSets diff_sets;
         vk::Buffer metrics_buffer;
         vk::QueryPool timestamp_pool;
         f64 timestamp_period_ns{};
@@ -83,8 +91,11 @@ private:
     u32 stable_calm_streak{};
     u64 stat_frames{};
     u64 stat_fallbacks{};
-    f64 stat_mad_sum{};
-    f64 stat_exceed_sum{};
+    u64 stat_edge_hits{};
+    f64 stat_abs_dx_sum{};
+    f64 stat_abs_dy_sum{};
+    f64 stat_move_pct_sum{};
+    f64 stat_ratio_sum{};
     f64 stat_gpu_ms_sum{};
     u64 stat_gpu_samples{};
 };
