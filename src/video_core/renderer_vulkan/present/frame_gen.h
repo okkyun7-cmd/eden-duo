@@ -29,7 +29,8 @@ public:
 
     [[nodiscard]] size_t GeneratedFrameCount() const;
 
-    void GenerateInto(const Device& device, Frame* destination, size_t generation);
+    void GenerateInto(const Device& device, Frame* destination, size_t generation,
+                      VkFormat destination_format);
 
 private:
     static constexpr size_t STABLE_RING_SLOTS = 3;
@@ -78,6 +79,7 @@ private:
     bool dumped{};
 
     bool stable_fallback_active{};
+    bool logged_copy_mismatch{};
     u32 stable_calm_streak{};
     u64 stat_frames{};
     u64 stat_fallbacks{};

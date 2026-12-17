@@ -350,18 +350,34 @@ size_t FrameGen::GeneratedFrameCount() const {
     return generated ? last_generations : 0;
 }
 
-void FrameGen::GenerateInto(const Device& device, Frame* destination, size_t generation) {
+void FrameGen::GenerateInto(const Device& device, Frame* destination, size_t generation,
+                            VkFormat destination_format) {
     const VkExtent2D extent{.width = destination->width, .height = destination->height};
     const bool use_stable_fallback =
         Settings::values.frame_gen_mode.GetValue() == STABLE_MODE_ID && stable_fallback_active;
 
     if (use_stable_fallback) {
-        scheduler.RequestOutsideRenderPassOperationContext();
-        scheduler.Record([this, count = last_count, image = *destination->image,
-                          extent](vk::CommandBuffer cmdbuf) {
-            CopyRealFrameToTarget(cmdbuf, chain->Input(count).Handle(), image, extent);
-        });
-        return;
+        const LsfgImage& src = chain->Input(last_count);
+        const VkExtent2D src_extent = src.Extent();
+        const bool copy_compatible = src_extent.width == extent.width &&
+                                     src_extent.height == extent.height &&
+                                     src.Format() == destination_format;
+        if (copy_compatible) {
+            scheduler.RequestOutsideRenderPassOperationContext();
+            scheduler.Record([this, count = last_count, image = *destination->image,
+                              extent](vk::CommandBuffer cmdbuf) {
+                CopyRealFrameToTarget(cmdbuf, chain->Input(count).Handle(), image, extent);
+            });
+            return;
+        }
+        if (!logged_copy_mismatch) {
+            LOG_WARNING(Render_Vulkan,
+                        "FG_STABLE CopyRealFrameToTarget skipped due to mismatch "
+                        "(src={}x{} fmt={}, dst={}x{} fmt={}); falling back to LSFG",
+                        src_extent.width, src_extent.height, static_cast<u32>(src.Format()),
+                        extent.width, extent.height, static_cast<u32>(destination_format));
+            logged_copy_mismatch = true;
+        }
     }
 
     chain->SetTarget(device, last_generations, generation, destination->index,
@@ -505,8 +521,11 @@ void FrameGen::InitStableDetector(const Device& device) {
     }
 
     const auto limits = device.GetPhysical().GetProperties().limits;
+    const auto qf_props = device.GetPhysical().GetQueueFamilyProperties();
+    const u32 gfx_family = device.GetGraphicsFamily();
+    const bool ts_valid = gfx_family < qf_props.size() && qf_props[gfx_family].timestampValidBits > 0;
     d.timestamp_period_ns = static_cast<f64>(limits.timestampPeriod);
-    if (d.timestamp_period_ns > 0.0) {
+    if (ts_valid && d.timestamp_period_ns > 0.0) {
         d.timestamp_pool = device.GetLogical().CreateQueryPool(VkQueryPoolCreateInfo{
             .sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO,
             .pNext = nullptr,
