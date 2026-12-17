@@ -581,7 +581,7 @@ void FrameGen::PollStableMetrics(const Device& device) {
 
         if (stable->timestamp_pool) {
             std::array<u64, 2> ts{};
-            const VkResult res = device.GetLogical().GetQueryPoolResults(
+            const VkResult res = device.GetLogical().GetQueryResults(
                 *stable->timestamp_pool, static_cast<u32>(slot * 2), 2, sizeof(ts), ts.data(),
                 sizeof(u64), VK_QUERY_RESULT_64_BIT);
             if (res == VK_SUCCESS && ts[1] >= ts[0]) {
