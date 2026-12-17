@@ -99,7 +99,10 @@ class InputOverlay(context: Context, attrs: AttributeSet?) :
     // instead (onTouch). Null outside Simulated.
     var companionPaneTouch: org.yuzu.yuzu_emu.duo.CompanionPaneTouch? = null
 
-    override fun onCheckIsTextEditor(): Boolean = true
+    @Volatile
+    var inlineKeyboardActive: Boolean = false
+
+    override fun onCheckIsTextEditor(): Boolean = inlineKeyboardActive
 
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
         imeEditable.clear()

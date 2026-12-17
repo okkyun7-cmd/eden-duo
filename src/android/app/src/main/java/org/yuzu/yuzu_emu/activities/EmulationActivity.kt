@@ -235,6 +235,9 @@ class EmulationActivity : AppCompatActivity(), SensorEventListener, InputManager
                 // Special case, we do not support multiline input, dismiss the keyboard.
                 val overlayView: View =
                     this.findViewById(R.id.surface_input_overlay)
+                (overlayView as? org.yuzu.yuzu_emu.overlay.InputOverlay)?.inlineKeyboardActive = false
+                overlayView.isFocusable = false
+                overlayView.isFocusableInTouchMode = false
                 val im =
                     overlayView.context.getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
                 im.hideSoftInputFromWindow(overlayView.windowToken, 0)
