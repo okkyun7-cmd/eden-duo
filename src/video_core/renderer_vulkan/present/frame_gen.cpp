@@ -406,10 +406,10 @@ void FrameGen::UpdateStableStickState() {
         const f64 n = static_cast<f64>(stat_frames);
         const f64 fb_pct = (static_cast<f64>(stat_fallbacks) / n) * 100.0;
         const f64 avg_stick = stat_stick_sum / n;
-        LOG_WARNING(Render_Vulkan,
-                    "FG_STABLE frames={} fallback={:.1f}% stick={:.1f}% enter={}% rel={}ms active={}",
-                    stat_frames, fb_pct, avg_stick, enter_pct, release_ms,
-                    stable_fallback_active ? 1 : 0);
+        LOG_DEBUG(Render_Vulkan,
+                  "FG_STABLE frames={} fallback={:.1f}% stick={:.1f}% enter={}% rel={}ms active={}",
+                  stat_frames, fb_pct, avg_stick, enter_pct, release_ms,
+                  stable_fallback_active ? 1 : 0);
         stat_frames = 0;
         stat_fallbacks = 0;
         stat_stick_sum = 0.0;

@@ -104,7 +104,10 @@ class InputOverlay(context: Context, attrs: AttributeSet?) :
 
     override fun onCheckIsTextEditor(): Boolean = inlineKeyboardActive
 
-    override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
+    override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
+        if (!inlineKeyboardActive) {
+            return null
+        }
         imeEditable.clear()
         outAttrs.inputType =
             InputType.TYPE_CLASS_TEXT or
