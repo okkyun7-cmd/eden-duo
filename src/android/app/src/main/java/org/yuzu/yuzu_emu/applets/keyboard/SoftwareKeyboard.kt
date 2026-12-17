@@ -20,6 +20,7 @@ import java.io.Serializable
 import org.yuzu.yuzu_emu.NativeLibrary
 import org.yuzu.yuzu_emu.R
 import org.yuzu.yuzu_emu.applets.keyboard.ui.KeyboardDialogFragment
+import org.yuzu.yuzu_emu.overlay.InputOverlay
 
 @Keep
 object SoftwareKeyboard {
@@ -37,6 +38,9 @@ object SoftwareKeyboard {
         val emulationActivity = NativeLibrary.sEmulationActivity.get()
 
         val overlayView = emulationActivity!!.findViewById<View>(R.id.surface_input_overlay)
+        (overlayView as? InputOverlay)?.inlineKeyboardActive = true
+        overlayView.isFocusable = true
+        overlayView.isFocusableInTouchMode = true
         overlayView.requestFocus()
         val im =
             overlayView.context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
@@ -56,7 +60,10 @@ object SoftwareKeyboard {
                         return
                     }
 
-                    // No longer visible, submit the result.
+                    // No longer visible, submit the result and disable text-editor mode.
+                    (overlayView as? InputOverlay)?.inlineKeyboardActive = false
+                    overlayView.isFocusable = false
+                    overlayView.isFocusableInTouchMode = false
                     NativeLibrary.submitInlineKeyboardInput(KeyEvent.KEYCODE_ENTER)
                 }
             },

@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <chrono>
 #include <optional>
 
 #include "common/common_types.h"
@@ -28,10 +29,12 @@ public:
 
     [[nodiscard]] size_t GeneratedFrameCount() const;
 
-    void GenerateInto(const Device& device, Frame* destination, size_t generation);
+    void GenerateInto(const Device& device, Frame* destination, size_t generation,
+                      VkFormat destination_format);
 
 private:
     void Rebuild(const Device& device, VkExtent2D extent, VkFormat format, f32 flow_scale);
+    void UpdateStableStickState();
     void DumpDebugImages(u64 count);
 
     MemoryAllocator& memory_allocator;
@@ -52,6 +55,14 @@ private:
     bool generated{};
     bool unavailable{};
     bool dumped{};
+
+    bool stable_fallback_active{};
+    bool stable_release_started{};
+    bool logged_copy_mismatch{};
+    std::chrono::steady_clock::time_point stable_release_start{};
+    u64 stat_frames{};
+    u64 stat_fallbacks{};
+    f64 stat_stick_sum{};
 };
 
 } // namespace Vulkan

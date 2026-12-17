@@ -123,7 +123,10 @@ abstract class SettingsItem(
             IntSetting.RENDERER_FRAME_GEN_TARGET_RATE.key,
             IntSetting.RENDERER_FRAME_GEN_QUEUE_TARGET.key,
             BooleanSetting.RENDERER_FRAME_GEN_FLOW_SCALE_AUTO.key,
-            IntSetting.RENDERER_FRAME_GEN_FLOW_SCALE.key
+            IntSetting.RENDERER_FRAME_GEN_FLOW_SCALE.key,
+            IntSetting.RENDERER_FRAME_GEN_MODE.key,
+            IntSetting.RENDERER_FRAME_GEN_STABLE_STICK_PCT.key,
+            IntSetting.RENDERER_FRAME_GEN_STABLE_RELEASE_MS.key
         )
 
         const val TYPE_HEADER = 0
@@ -655,6 +658,35 @@ abstract class SettingsItem(
                     BooleanSetting.RENDERER_FRAME_GEN,
                     titleId = R.string.frame_gen,
                     descriptionId = R.string.frame_gen_description
+                )
+            )
+            put(
+                SingleChoiceSetting(
+                    IntSetting.RENDERER_FRAME_GEN_MODE,
+                    titleId = R.string.frame_gen_mode,
+                    descriptionId = R.string.frame_gen_mode_description,
+                    choicesId = R.array.frameGenModeNames,
+                    valuesId = R.array.frameGenModeValues
+                )
+            )
+            put(
+                SliderSetting(
+                    IntSetting.RENDERER_FRAME_GEN_STABLE_STICK_PCT,
+                    titleId = R.string.frame_gen_stable_stick_pct,
+                    descriptionId = R.string.frame_gen_stable_stick_pct_description,
+                    min = 10,
+                    max = 100,
+                    units = "%"
+                )
+            )
+            put(
+                SliderSetting(
+                    IntSetting.RENDERER_FRAME_GEN_STABLE_RELEASE_MS,
+                    titleId = R.string.frame_gen_stable_release_ms,
+                    descriptionId = R.string.frame_gen_stable_release_ms_description,
+                    min = 0,
+                    max = 500,
+                    units = "ms"
                 )
             )
             put(

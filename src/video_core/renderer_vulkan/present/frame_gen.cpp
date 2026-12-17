@@ -2,12 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <algorithm>
+#include <chrono>
 #include <string>
 #include <vector>
 
+#include "common/frame_gen_input.h"
 #include "common/fs/file.h"
 #include "common/fs/fs.h"
 #include "common/fs/path_util.h"
+#include "common/logging.h"
 #include "common/settings.h"
 #include "video_core/renderer_vulkan/present/frame_gen.h"
 #include "video_core/renderer_vulkan/present/util.h"
@@ -22,6 +25,7 @@ namespace {
 constexpr size_t COLOR_CHANNELS = 4;
 constexpr u64 LSFG_REQUIRED_FRAMES = 2;
 constexpr u32 LSFG_RECURRENCE_FRAMES = 2;
+constexpr u32 STABLE_MODE_ID = 1;
 
 [[nodiscard]] f32 ManualFlowScale() {
     return static_cast<f32>(Settings::values.frame_gen_flow_scale.GetValue()) / 100.0f;
@@ -187,6 +191,35 @@ void CopyPresentedFrame(vk::CommandBuffer cmdbuf, VkImage source, LsfgImage& des
     destination.SetLayout(VK_IMAGE_LAYOUT_GENERAL);
 }
 
+void CopyRealFrameToTarget(vk::CommandBuffer cmdbuf, VkImage source, VkImage destination,
+                           VkExtent2D extent) {
+    const std::array before{
+        MakeTransitionBarrier(source, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT,
+                              VK_ACCESS_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_GENERAL,
+                              VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL),
+        MakeTransitionBarrier(destination, 0, VK_ACCESS_TRANSFER_WRITE_BIT,
+                              VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL),
+    };
+    cmdbuf.PipelineBarrier(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
+                           VK_PIPELINE_STAGE_TRANSFER_BIT, 0, {}, {}, before);
+
+    cmdbuf.CopyImage(source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, destination,
+                     VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, MakeCopyRegion(extent));
+
+    const std::array after{
+        MakeTransitionBarrier(source, VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_SHADER_READ_BIT,
+                              VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL),
+        MakeTransitionBarrier(destination, VK_ACCESS_TRANSFER_WRITE_BIT,
+                              VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT,
+                              VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL),
+    };
+    cmdbuf.PipelineBarrier(VK_PIPELINE_STAGE_TRANSFER_BIT,
+                           VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT |
+                               VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+                               VK_PIPELINE_STAGE_TRANSFER_BIT,
+                           0, {}, {}, after);
+}
+
 } // Anonymous namespace
 
 FrameGen::FrameGen(MemoryAllocator& memory_allocator_, Scheduler& scheduler_)
@@ -208,6 +241,8 @@ void FrameGen::Process(const Device& device, Frame* frame, VkFormat format,
             chain.reset();
         }
         warm_streak = 0;
+        stable_fallback_active = false;
+        stable_release_started = false;
         return;
     }
 
@@ -238,6 +273,13 @@ void FrameGen::Process(const Device& device, Frame* frame, VkFormat format,
     const bool warm = plan.warm && count + 1 >= LSFG_REQUIRED_FRAMES;
     warm_streak = warm ? warm_streak + 1 : 0;
     generated = warm && warm_streak >= LSFG_RECURRENCE_FRAMES && plan.generations > 0;
+
+    if (Settings::values.frame_gen_mode.GetValue() == STABLE_MODE_ID) {
+        UpdateStableStickState();
+    } else {
+        stable_fallback_active = false;
+        stable_release_started = false;
+    }
 
     scheduler.RequestOutsideRenderPassOperationContext();
     scheduler.Record([this, source = *frame->image, extent, count,
@@ -270,11 +312,38 @@ size_t FrameGen::GeneratedFrameCount() const {
     return generated ? last_generations : 0;
 }
 
-void FrameGen::GenerateInto(const Device& device, Frame* destination, size_t generation) {
+void FrameGen::GenerateInto(const Device& device, Frame* destination, size_t generation,
+                            VkFormat destination_format) {
+    const VkExtent2D extent{.width = destination->width, .height = destination->height};
+    const bool use_stable_fallback =
+        Settings::values.frame_gen_mode.GetValue() == STABLE_MODE_ID && stable_fallback_active;
+
+    if (use_stable_fallback) {
+        const LsfgImage& src = chain->Input(last_count);
+        const VkExtent2D src_extent = src.Extent();
+        const bool copy_compatible = src_extent.width == extent.width &&
+                                     src_extent.height == extent.height &&
+                                     src.Format() == destination_format;
+        if (copy_compatible) {
+            scheduler.RequestOutsideRenderPassOperationContext();
+            scheduler.Record([this, count = last_count, image = *destination->image,
+                              extent](vk::CommandBuffer cmdbuf) {
+                CopyRealFrameToTarget(cmdbuf, chain->Input(count).Handle(), image, extent);
+            });
+            return;
+        }
+        if (!logged_copy_mismatch) {
+            LOG_WARNING(Render_Vulkan,
+                        "FG_STABLE CopyRealFrameToTarget skipped due to mismatch "
+                        "(src={}x{} fmt={}, dst={}x{} fmt={}); falling back to LSFG",
+                        src_extent.width, src_extent.height, static_cast<u32>(src.Format()),
+                        extent.width, extent.height, static_cast<u32>(destination_format));
+            logged_copy_mismatch = true;
+        }
+    }
+
     chain->SetTarget(device, last_generations, generation, destination->index,
                      *destination->storage_view);
-
-    const VkExtent2D extent{.width = destination->width, .height = destination->height};
 
     scheduler.RequestOutsideRenderPassOperationContext();
     scheduler.Record([this, count = last_count, generation_count = last_generations, generation,
@@ -297,6 +366,54 @@ void FrameGen::Rebuild(const Device& device, VkExtent2D extent, VkFormat format,
     frame_count = 0;
     warm_streak = 0;
     generated = false;
+    stable_fallback_active = false;
+    stable_release_started = false;
+}
+
+void FrameGen::UpdateStableStickState() {
+    const f32 mag = Common::GetPrimaryRightStickMagnitude();
+    const u32 enter_pct = Settings::values.frame_gen_stable_stick_pct.GetValue();
+    const u32 release_ms = Settings::values.frame_gen_stable_release_ms.GetValue();
+    const f32 enter_thresh = static_cast<f32>(enter_pct) / 100.0f;
+    const f32 exit_thresh = std::max(0.05f, enter_thresh - 0.20f);
+    const auto now = std::chrono::steady_clock::now();
+
+    if (mag >= enter_thresh) {
+        stable_fallback_active = true;
+        stable_release_started = false;
+    } else if (stable_fallback_active) {
+        if (mag < exit_thresh) {
+            if (!stable_release_started) {
+                stable_release_started = true;
+                stable_release_start = now;
+            }
+            if (now - stable_release_start >= std::chrono::milliseconds(release_ms)) {
+                stable_fallback_active = false;
+                stable_release_started = false;
+            }
+        } else {
+            stable_release_started = false;
+        }
+    }
+
+    ++stat_frames;
+    if (stable_fallback_active) {
+        ++stat_fallbacks;
+    }
+    stat_stick_sum += static_cast<f64>(mag) * 100.0;
+
+    if (stat_frames >= 60) {
+        const f64 n = static_cast<f64>(stat_frames);
+        const f64 fb_pct = (static_cast<f64>(stat_fallbacks) / n) * 100.0;
+        const f64 avg_stick = stat_stick_sum / n;
+        LOG_DEBUG(Render_Vulkan,
+                  "FG_STABLE frames={} fallback={:.1f}% stick={:.1f}% enter={}% rel={}ms active={}",
+                  stat_frames, fb_pct, avg_stick, enter_pct, release_ms,
+                  stable_fallback_active ? 1 : 0);
+        stat_frames = 0;
+        stat_fallbacks = 0;
+        stat_stick_sum = 0.0;
+    }
 }
 
 void FrameGen::DumpDebugImages(u64 count) {
