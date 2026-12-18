@@ -782,12 +782,12 @@ struct Values {
     // On by default: fixed BotW's shrine fog and touches only those passes.
     SwitchableSetting<bool> vulkan_feedback_loop_sysmem{linkage, true, "vulkan_feedback_loop_sysmem",
                                                         Category::RendererAdvanced};
-    // Eden Duo: cap primary Vulkan swapchain presentation to 30 fps (33.333 ms pacing) without
-    // holding submit_mutex. Intended for external 2x frame interpolation (steady 30->60 fps) on
-    // games whose unlocked rate sits just above 30 fps. Per game, runtime modifiable, on by
-    // default.
+    // Eden Duo: low-latency 30 fps cap (33.333 ms pacing) applied after submitting the frame to
+    // PresentManager (so present_queue does not build up latency) and before signaling frame end.
+    // Automatically skipped when built-in frame generation is enabled. Per game, runtime
+    // modifiable, off by default.
     SwitchableSetting<bool> limit_present_30fps{linkage,
-                                                true,
+                                                false,
                                                 "limit_present_30fps",
                                                 Category::RendererAdvanced,
                                                 Specialization::Default,

@@ -393,7 +393,7 @@
     <string name="vulkan_feedback_loop_sysmem">피드백 루프 패스 직접 그리기</string>
     <string name="vulkan_feedback_loop_sysmem_description">렌더 패스가 그리고 있는 이미지를 같은 패스 안에서 다시 읽는 그리기(예: 야생의 숨결의 데칼)를 GPU 드라이버에 알립니다. 그러면 Turnip -auto/-mixed가 그 패스만 타일 메모리 없이 직접 그려서, 깨지거나 예전 화면이 남아 보이는 표면을 고칠 수 있습니다. Turnip 일반판은 원래 모든 패스를 이렇게 그립니다. 해당 패스에서 GPU 시간이 조금 늘 수 있습니다. 게임을 시작할 때 적용됩니다. 게임별로 설정할 수 있습니다. 기본값은 켜짐입니다.</string>
     <string name="limit_present_30fps">화면 출력 30fps 제한</string>
-    <string name="limit_present_30fps_description">실험 기능 (Vulkan). 기본 화면의 Vulkan 출력 간격을 30fps(33.3ms)로 맞춥니다. GPU 명령 제출은 막지 않고 표시 시점만 조절합니다. 30fps를 살짝 웃도는 게임에서 외부 2배 프레임 보간을 쓸 때 30→60fps로 안정적으로 고정하고 발열을 줄이는 데 유용합니다. 60fps에 속도가 묶인 게임은 느려질 수 있습니다. 게임별로 설정할 수 있으며 실행 중에도 바로 적용됩니다. 기본값은 켜짐입니다.</string>
+    <string name="limit_present_30fps_description">실험 기능 (Vulkan). 완성된 프레임을 화면에 즉시 제출한 뒤 다음 프레임 시작 전 간격을 30fps(33.3ms)로 맞춰, 출력 큐가 쌓여 생기는 입력 지연을 줄입니다. 30fps를 살짝 웃도는 게임에서 외부 2배 프레임 보간을 쓸 때 유용합니다. 내장 프레임 생성(LSFG)이 켜져 있으면 자동으로 무시됩니다. 60fps에 속도가 묶인 게임은 느려질 수 있습니다. 게임별로 설정할 수 있으며 실행 중에도 바로 적용됩니다. 기본값은 꺼짐입니다.</string>
     <string name="recommended_settings">추천 설정 적용</string>
     <string name="recommended_settings_apply">적용</string>
     <string name="recommended_settings_done">추천 설정을 적용했습니다</string>

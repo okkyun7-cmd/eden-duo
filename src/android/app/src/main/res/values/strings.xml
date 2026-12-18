@@ -669,7 +669,7 @@
     <string name="vulkan_feedback_loop_sysmem">Feedback loop passes in system memory</string>
     <string name="vulkan_feedback_loop_sysmem_description">Tells the GPU driver about draws that read the image their own render pass draws into (e.g. decals in Breath of the Wild). Turnip -auto/-mixed then renders only those passes without tile memory, which can fix broken or stale-looking surfaces; the standard Turnip package already renders everything that way. Costs a little GPU time in those passes. Applied when a game starts. Per-game setting. On by default.</string>
     <string name="limit_present_30fps">Cap display output at 30 FPS</string>
-    <string name="limit_present_30fps_description">Experimental (Vulkan). Paces primary display presentation to 30 FPS (33.3 ms per frame) without stalling GPU submissions. Useful with external 2x frame interpolation on games running slightly above 30 FPS so output locks cleanly to 30 to 60 FPS and reduces heat. Games tied to 60 FPS logic may run at half speed. Per-game, applies immediately. On by default.</string>
+    <string name="limit_present_30fps_description">Experimental (Vulkan). Paces primary output to 30 FPS (33.3 ms per frame) after submitting the finished frame so frames do not pile up in the present queue. Useful with external 2x frame interpolation on games running slightly above 30 FPS. Automatically ignored while built-in frame generation is enabled. Games tied to 60 FPS logic may run at half speed. Per-game, applies immediately. Off by default.</string>
     <string name="recommended_settings">Apply recommended settings</string>
     <string name="recommended_settings_apply">Apply</string>
     <string name="recommended_settings_done">Recommended settings applied</string>

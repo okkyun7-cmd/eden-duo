@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <chrono>
 #include <memory>
 #include <string>
 #include <variant>
@@ -112,6 +113,7 @@ private:
     std::optional<TurboMode> turbo_mode;
 
     Frame applet_frame;
+    std::chrono::steady_clock::time_point next_present_30fps{};
 
     std::unique_ptr<DSModAuxPresenter> dsmod_aux; ///< Eden Duo second screen (vk_dsmod_aux.cpp)
 };

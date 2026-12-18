@@ -8,7 +8,6 @@
 #include <array>
 #include <chrono>
 #include <limits>
-#include <thread>
 #include <vector>
 
 #ifdef __ANDROID__
@@ -147,7 +146,6 @@ void Swapchain::Create(
 {
     is_outdated = false;
     is_suboptimal = false;
-    next_present_time = {};
     width = width_;
     height = height_;
     surface = surface_;
@@ -230,26 +228,6 @@ bool Swapchain::AcquireNextImage() {
 }
 
 void Swapchain::Present(VkSemaphore render_semaphore) {
-    // Eden Duo: optional drift-free 30 fps present cap (33,333,333 ns) for external frame
-    // interpolation (e.g. locking an unlocked ~35 fps game to a steady 30 fps for clean 30->60
-    // doubling). Sleep before taking scheduler.submit_mutex so GPU submissions are never blocked.
-    if (!explicit_present_time && Settings::values.limit_present_30fps.GetValue()) {
-        using namespace std::chrono;
-        static constexpr auto kFramePeriod = nanoseconds{33'333'333};
-        const auto now = steady_clock::now();
-        if (next_present_time == steady_clock::time_point{} ||
-            now > next_present_time + kFramePeriod) {
-            next_present_time = now + kFramePeriod;
-        } else {
-            if (now < next_present_time) {
-                std::this_thread::sleep_until(next_present_time);
-            }
-            next_present_time += kFramePeriod;
-        }
-    } else {
-        next_present_time = {};
-    }
-
     const auto present_queue{device.GetPresentQueue()};
     // The DSMod second screen stamps each present 1 ms ahead (VK_GOOGLE_display_timing -> the
     // ANativeWindow buffer timestamp). Some Android builds hook a frame pacer into

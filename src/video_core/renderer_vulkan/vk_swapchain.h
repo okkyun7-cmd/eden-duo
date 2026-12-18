@@ -6,7 +6,6 @@
 
 #pragma once
 
-#include <chrono>
 #include <vector>
 
 #include "common/common_types.h"
@@ -117,7 +116,6 @@ private:
     /// The DSMod second screen: stamp every present slightly ahead (see Present).
     bool explicit_present_time{};
     u32 present_id{};
-    std::chrono::steady_clock::time_point next_present_time{};
     void CreateSemaphores();
     void CreateImageViews();
 
