@@ -44,7 +44,8 @@ object RecommendedSettings {
         BooleanSetting.CPU_IDLE_SPIN,
         BooleanSetting.VULKAN_LAZY_WORKER_WAKE,
         BooleanSetting.HOST_TIMING_HIGH_PRIORITY,
-        BooleanSetting.VULKAN_FEEDBACK_LOOP_SYSMEM
+        BooleanSetting.VULKAN_FEEDBACK_LOOP_SYSMEM,
+        BooleanSetting.LIMIT_PRESENT_30FPS
     )
 
     /** GPU Unswizzle's size options, back to their defaults with the global recommendation. */

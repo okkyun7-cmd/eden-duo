@@ -614,6 +614,7 @@ class SettingsFragmentPresenter(
             add(BooleanSetting.VULKAN_LAZY_WORKER_WAKE.key)
             add(BooleanSetting.HOST_TIMING_HIGH_PRIORITY.key)
             add(BooleanSetting.VULKAN_FEEDBACK_LOOP_SYSMEM.key)
+            add(BooleanSetting.LIMIT_PRESENT_30FPS.key)
 
             add(HeaderSetting(R.string.display))
 
