@@ -472,7 +472,6 @@ struct System::Impl {
         kernel.SuspendEmulation(true);
         kernel.CloseServices();
         kernel.ShutdownCores();
-        applet_manager.Reset();
         mod_runtime.reset();
         dsmod_mailbox_address = dsmod_mailbox_size = 0;
         dsmod_mailbox_epoch_offset.reset();
