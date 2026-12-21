@@ -51,6 +51,8 @@ import org.yuzu.yuzu_emu.YuzuApplication
 import org.yuzu.yuzu_emu.databinding.ActivityEmulationBinding
 import org.yuzu.yuzu_emu.dialogs.NetPlayDialog
 import org.yuzu.yuzu_emu.features.input.NativeInput
+import org.yuzu.yuzu_emu.features.input.model.NativeAnalog
+import org.yuzu.yuzu_emu.features.input.model.NativeButton
 import org.yuzu.yuzu_emu.features.settings.model.BooleanSetting
 import org.yuzu.yuzu_emu.features.settings.model.IntSetting
 import org.yuzu.yuzu_emu.features.settings.model.Settings
@@ -102,7 +104,66 @@ class EmulationActivity : AppCompatActivity(), SensorEventListener, InputManager
     private var romSwapGeneration = 0
     private var hasEmulationSession = processHasEmulationSession
     private var launchRedirected = false
+    private var autoInputRegistered = false
     private val romSwapStopTimeoutRunnable = Runnable { onRomSwapStopTimeout() }
+
+    private val autoInputReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != ACTION_AUTO_INPUT) return
+            val port = if (NativeInput.isHandheldOnly()) {
+                NativeInput.ConsoleDevice
+            } else {
+                NativeInput.Player1Device
+            }
+            when (intent.getStringExtra("cmd")) {
+                "stop" -> {
+                    NativeInput.onOverlayJoystickEvent(port, NativeAnalog.LStick, 0f, 0f)
+                    NativeInput.onOverlayJoystickEvent(port, NativeAnalog.RStick, 0f, 0f)
+                    NativeLibrary.stopEmulation()
+                    finish()
+                    return
+                }
+            }
+            when (intent.getStringExtra("stick")) {
+                "left" -> {
+                    val x = intent.getFloatExtra("x", 0f).coerceIn(-1f, 1f)
+                    val y = intent.getFloatExtra("y", 0f).coerceIn(-1f, 1f)
+                    NativeInput.onOverlayJoystickEvent(port, NativeAnalog.LStick, x, y)
+                }
+                "right" -> {
+                    val x = intent.getFloatExtra("x", 0f).coerceIn(-1f, 1f)
+                    val y = intent.getFloatExtra("y", 0f).coerceIn(-1f, 1f)
+                    NativeInput.onOverlayJoystickEvent(port, NativeAnalog.RStick, x, y)
+                }
+                "reset" -> {
+                    NativeInput.onOverlayJoystickEvent(port, NativeAnalog.LStick, 0f, 0f)
+                    NativeInput.onOverlayJoystickEvent(port, NativeAnalog.RStick, 0f, 0f)
+                }
+            }
+            val btnName = intent.getStringExtra("btn")
+            if (!btnName.isNullOrEmpty()) {
+                val button = NativeButton.entries.firstOrNull {
+                    it.name.equals(btnName, ignoreCase = true)
+                }
+                if (button != null) {
+                    val holdMs = intent.getIntExtra("hold_ms", 0)
+                    if (holdMs > 0) {
+                        NativeInput.onOverlayButtonEvent(port, button, NativeInput.ButtonState.PRESSED)
+                        mainHandler.postDelayed({
+                            NativeInput.onOverlayButtonEvent(port, button, NativeInput.ButtonState.RELEASED)
+                        }, holdMs.toLong())
+                    } else {
+                        val action = if (intent.getIntExtra("down", 0) != 0) {
+                            NativeInput.ButtonState.PRESSED
+                        } else {
+                            NativeInput.ButtonState.RELEASED
+                        }
+                        NativeInput.onOverlayButtonEvent(port, button, action)
+                    }
+                }
+            }
+        }
+    }
 
     private fun onRomSwapStopTimeout() {
         if (!isWaitingForRomSwapStop) {
@@ -203,6 +264,15 @@ class EmulationActivity : AppCompatActivity(), SensorEventListener, InputManager
         inputManager = getSystemService(INPUT_SERVICE) as InputManager
         inputManager.registerInputDeviceListener(this, null)
 
+        val autoFilter = IntentFilter(ACTION_AUTO_INPUT)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(autoInputReceiver, autoFilter, Context.RECEIVER_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(autoInputReceiver, autoFilter)
+        }
+        autoInputRegistered = true
+
         foregroundService = Intent(this, ForegroundService::class.java)
         startForegroundService(foregroundService)
 
@@ -276,6 +346,13 @@ class EmulationActivity : AppCompatActivity(), SensorEventListener, InputManager
         super.onDestroy()
         if (launchRedirected) return // nothing was set up (see ScreenSwap)
         if (isFinishing) CompanionApp.endSession() // Eden Duo: No Companion App
+        if (autoInputRegistered) {
+            try {
+                unregisterReceiver(autoInputReceiver)
+            } catch (_: IllegalArgumentException) {
+            }
+            autoInputRegistered = false
+        }
         inputManager.unregisterInputDeviceListener(this)
         stopForegroundService(this)
         NativeLibrary.playTimeManagerStop()
@@ -856,6 +933,7 @@ class EmulationActivity : AppCompatActivity(), SensorEventListener, InputManager
     }
 
     companion object {
+        const val ACTION_AUTO_INPUT = "dev.igawa6.edenduo.ACTION_AUTO_INPUT"
         const val EXTRA_SELECTED_GAME = "SelectedGame"
         const val EXTRA_OVERLAY_GAMELESS_EDIT_MODE = "overlayGamelessEditMode"
         private const val ROM_SWAP_STOP_TIMEOUT_MS = 5000L
