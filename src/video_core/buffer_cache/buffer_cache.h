@@ -1008,11 +1008,13 @@ void BufferCache<P>::BindHostGraphicsUniformBuffer(size_t stage, u32 index, u32 
         const std::span<u8> span = runtime.BindMappedUniformBuffer(stage, binding_index, size);
         device_memory.ReadBlockUnsafe(device_addr, span.data(), size);
         if (force_skyrim_shadow_fix) {
-            float v = 0.0f;
-            std::memcpy(&v, span.data() + 0x4c, sizeof(float));
-            if (!(v > 0.0f && v <= 1.0f)) {
-                constexpr float one = 1.0f;
-                std::memcpy(span.data() + 0x4c, &one, sizeof(float));
+            constexpr float one = 1.0f;
+            for (size_t off = 0x40; off <= 0x4c; off += 4) {
+                float v = 0.0f;
+                std::memcpy(&v, span.data() + off, sizeof(float));
+                if (!(v > 0.0f && v <= 1.0f)) {
+                    std::memcpy(span.data() + off, &one, sizeof(float));
+                }
             }
         }
         return;
