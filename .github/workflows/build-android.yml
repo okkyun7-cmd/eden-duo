@@ -155,10 +155,12 @@ jobs:
           ccache --zero-stats
           chmod +x gradlew
           GRADLE_OPTS="-Dorg.gradle.parallel=false -Dorg.gradle.workers.max=$(nproc)"
+          mkdir -p /tmp/nx_tzdb
+          tar -xzf ../../.github/tzdb-230326.tar.gz -C /tmp/nx_tzdb
           # Native first: CMake configure generates the SDL Java sources the Kotlin compile needs.
-          ./gradlew --no-daemon $GRADLE_OPTS "-PYUZU_ANDROID_ARGS=-DUSE_CCACHE=ON -DCCACHE_PATH=ccache" \
+          ./gradlew --no-daemon $GRADLE_OPTS "-PYUZU_ANDROID_ARGS=-DUSE_CCACHE=ON -DCCACHE_PATH=ccache -DYUZU_TZDB_PATH=/tmp/nx_tzdb/nx-tzdb-230326" \
             :app:externalNativeBuildMainlineRelease
-          ./gradlew --no-daemon $GRADLE_OPTS "-PYUZU_ANDROID_ARGS=-DUSE_CCACHE=ON -DCCACHE_PATH=ccache" \
+          ./gradlew --no-daemon $GRADLE_OPTS "-PYUZU_ANDROID_ARGS=-DUSE_CCACHE=ON -DCCACHE_PATH=ccache -DYUZU_TZDB_PATH=/tmp/nx_tzdb/nx-tzdb-230326" \
             assembleMainlineRelease
           ccache --show-stats || true
 
