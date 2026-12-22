@@ -11,6 +11,10 @@
 #include <mutex>
 
 #include <format>
+#ifdef ANDROID
+#include <android/log.h>
+#include <sys/stat.h>
+#endif
 
 #include "video_core/renderer_vulkan/renderer_vulkan.h"
 
@@ -550,12 +554,6 @@ void RasterizerVulkan::Clear(u32 layer_count) {
     constexpr bool ENABLE_DEFERRED_CLEAR = true;
     const bool color_full_channels = regs.clear_surface.R && regs.clear_surface.G &&
                                      regs.clear_surface.B && regs.clear_surface.A;
-    const bool stencil_partial = use_stencil && framebuffer->HasAspectStencilBit() &&
-                                 regs.stencil_front_mask != 0xFF && regs.stencil_front_mask != 0;
-    const bool ds_used = use_depth || use_stencil;
-    const bool ds_deferrable =
-        !ds_used || ((!framebuffer->HasAspectDepthBit() || use_depth) &&
-                     (!framebuffer->HasAspectStencilBit() || use_stencil) && !stencil_partial);
     u32 up_scale = 1;
     u32 down_shift = 0;
     if (texture_cache.IsRescaling()) {
@@ -621,6 +619,38 @@ void RasterizerVulkan::Clear(u32 layer_count) {
         clear_rect.rect.offset.x == 0 && clear_rect.rect.offset.y == 0 &&
         clear_rect.rect.extent.width >= render_area.width &&
         clear_rect.rect.extent.height >= render_area.height;
+
+    // Skyrim (01000A10041EA000): end-of-frame Scaleform HUD clears the shared D24S8 buffer's
+    // stencil to 0xFF (and masks compass to 0x01) without resetting stencil when menus are closed.
+    // The next frame's initial 3D depth clear only clears Z (S=0), leaving stencil=0xFF (s>>5=7)
+    // across 98%+ of the screen, sending the shadow-mask shader (edb5f2b25fdedd1b) into the wrong
+    // Block $1 path (empty slice + uninitialized cb3[4].w -> flashing or blackout). Clear stencil
+    // to 0 on the first matching full-screen depth=1.0 clear per frame, preserving mid-frame
+    // depth clears (e.g. first-person viewmodel) and outdoor cascade stencil passes that follow.
+    bool effective_use_stencil = use_stencil;
+    s32 effective_clear_stencil = regs.clear_stencil;
+    u32 effective_stencil_mask = regs.stencil_front_mask;
+    if (is_skyrim_title && Settings::values.skyrim_shadow_mask_fix.GetValue() &&
+        !use_color && use_depth && !use_stencil &&
+        framebuffer->HasAspectDepthBit() && framebuffer->HasAspectStencilBit() &&
+        clear_covers_render_area && regs.clear_depth == 1.0f) {
+        const u32 match_idx = skyrim_ds_clear_matches_frame++;
+        if (match_idx == 0) {
+            effective_use_stencil = true;
+            effective_clear_stencil = 0;
+            effective_stencil_mask = 0xFF;
+            ++skyrim_ds_clear_applied_total;
+            skyrim_ds_clear_last_w = render_area.width;
+            skyrim_ds_clear_last_h = render_area.height;
+        }
+    }
+
+    const bool stencil_partial = effective_use_stencil && framebuffer->HasAspectStencilBit() &&
+                                 effective_stencil_mask != 0xFF && effective_stencil_mask != 0;
+    const bool ds_used = use_depth || effective_use_stencil;
+    const bool ds_deferrable =
+        !ds_used || ((!framebuffer->HasAspectDepthBit() || use_depth) &&
+                     (!framebuffer->HasAspectStencilBit() || effective_use_stencil) && !stencil_partial);
     const bool can_defer_clear = ENABLE_DEFERRED_CLEAR && (!regs.clear_control.use_scissor || clear_covers_render_area) &&
                                  regs.clear_surface.layer == 0 &&
                                  !scheduler.IsRenderPassActive() &&
@@ -673,36 +703,36 @@ void RasterizerVulkan::Clear(u32 layer_count) {
         }
     }
 
-    if (!use_depth && !use_stencil) {
+    if (!use_depth && !effective_use_stencil) {
         return;
     }
     VkImageAspectFlags aspect_flags = 0;
     if (use_depth && framebuffer->HasAspectDepthBit()) {
         aspect_flags |= VK_IMAGE_ASPECT_DEPTH_BIT;
     }
-    if (use_stencil && framebuffer->HasAspectStencilBit()) {
+    if (effective_use_stencil && framebuffer->HasAspectStencilBit()) {
         aspect_flags |= VK_IMAGE_ASPECT_STENCIL_BIT;
     }
     if (aspect_flags == 0) {
         return;
     }
 
-    if (use_stencil && framebuffer->HasAspectStencilBit() && regs.stencil_front_mask != 0xFF &&
-        regs.stencil_front_mask != 0) {
+    if (effective_use_stencil && framebuffer->HasAspectStencilBit() &&
+        effective_stencil_mask != 0xFF && effective_stencil_mask != 0) {
         Region2D dst_region = {
             Offset2D{.x = clear_rect.rect.offset.x, .y = clear_rect.rect.offset.y},
             Offset2D{.x = clear_rect.rect.offset.x + s32(clear_rect.rect.extent.width),
                      .y = clear_rect.rect.offset.y + s32(clear_rect.rect.extent.height)}};
         blit_image.ClearDepthStencil(framebuffer, use_depth, regs.clear_depth,
-                                     u8(regs.stencil_front_mask), regs.clear_stencil,
+                                     u8(effective_stencil_mask), effective_clear_stencil,
                                      regs.stencil_front_func_mask, dst_region);
     } else if (can_defer_clear) {
         VkClearValue ds_value{};
         ds_value.depthStencil.depth = regs.clear_depth;
-        ds_value.depthStencil.stencil = regs.clear_stencil;
+        ds_value.depthStencil.stencil = effective_clear_stencil;
         scheduler.DeferDepthStencilClear(framebuffer, ds_value);
     } else {
-        scheduler.Record([clear_depth = regs.clear_depth, clear_stencil = regs.clear_stencil,
+        scheduler.Record([clear_depth = regs.clear_depth, clear_stencil = effective_clear_stencil,
                           clear_rect, aspect_flags](vk::CommandBuffer cmdbuf) {
             VkClearAttachment attachment;
             attachment.aspectMask = aspect_flags;
@@ -1040,6 +1070,30 @@ void RasterizerVulkan::FlushCommands() {
 
 void RasterizerVulkan::TickFrame() {
     draw_counter = 0;
+    if (is_skyrim_title) {
+        if (skyrim_clear_log_enabled) {
+            skyrim_ds_clear_min_matches =
+                std::min(skyrim_ds_clear_min_matches, skyrim_ds_clear_matches_frame);
+            skyrim_ds_clear_max_matches =
+                std::max(skyrim_ds_clear_max_matches, skyrim_ds_clear_matches_frame);
+            ++skyrim_ds_clear_log_frames;
+            if (skyrim_ds_clear_log_frames >= 60) {
+#ifdef ANDROID
+                __android_log_print(
+                    ANDROID_LOG_INFO, "SkyrimClearFix",
+                    "matches/frame last=%u min=%u max=%u applied_total=%llu last_area=%ux%u",
+                    skyrim_ds_clear_matches_frame, skyrim_ds_clear_min_matches,
+                    skyrim_ds_clear_max_matches,
+                    static_cast<unsigned long long>(skyrim_ds_clear_applied_total),
+                    skyrim_ds_clear_last_w, skyrim_ds_clear_last_h);
+#endif
+                skyrim_ds_clear_log_frames = 0;
+                skyrim_ds_clear_min_matches = 0xFFFFFFFFu;
+                skyrim_ds_clear_max_matches = 0;
+            }
+        }
+        skyrim_ds_clear_matches_frame = 0;
+    }
     DSModCompleteTextureReadbacks(); // Eden Duo (vk_dsmod_texture_readback.cpp)
     guest_descriptor_queue.TickFrame();
     compute_pass_descriptor_queue.TickFrame();
@@ -1126,6 +1180,23 @@ std::optional<FramebufferTextureInfo> RasterizerVulkan::AccelerateDisplay(
 
 void RasterizerVulkan::LoadDiskResources(u64 title_id, std::stop_token stop_loading,
                                          const VideoCore::DiskResourceLoadCallback& callback) {
+    is_skyrim_title = (title_id == 0x01000A10041EA000ULL);
+    skyrim_clear_log_enabled = false;
+    skyrim_ds_clear_matches_frame = 0;
+    skyrim_ds_clear_log_frames = 0;
+    skyrim_ds_clear_min_matches = 0xFFFFFFFFu;
+    skyrim_ds_clear_max_matches = 0;
+    skyrim_ds_clear_applied_total = 0;
+    skyrim_ds_clear_last_w = 0;
+    skyrim_ds_clear_last_h = 0;
+#ifdef ANDROID
+    if (is_skyrim_title) {
+        struct stat st {};
+        skyrim_clear_log_enabled =
+            (stat("/sdcard/Android/data/dev.igawa6.edenduo.rpduo/files/skyrim_clear_log_on",
+                  &st) == 0);
+    }
+#endif
     buffer_cache.SetTitleId(title_id);
     pipeline_cache.LoadDiskResources(title_id, stop_loading, callback);
 }

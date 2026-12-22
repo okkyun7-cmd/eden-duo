@@ -18,6 +18,9 @@
 #include <source_location>
 #include <span>
 #include <vector>
+#ifdef ANDROID
+#include <sys/stat.h>
+#endif
 
 #include "common/container/unordered_map.h"
 #include <boost/container/static_vector.hpp>
@@ -261,10 +264,19 @@ public:
 
     void SetTitleId(u64 title_id) noexcept {
         is_skyrim_title = (title_id == 0x01000A10041EA000ULL);
+        skyrim_cb3_override_enabled = false;
+#ifdef ANDROID
+        if (is_skyrim_title) {
+            struct stat st {};
+            skyrim_cb3_override_enabled =
+                (stat("/sdcard/Android/data/dev.igawa6.edenduo.rpduo/files/skyrim_cb3_fix_on",
+                      &st) == 0);
+        }
+#endif
     }
 
     void SetSkyrimShadowMaskFix(bool active) noexcept {
-        skyrim_shadow_mask_fix_active = active && is_skyrim_title;
+        skyrim_shadow_mask_fix_active = active && is_skyrim_title && skyrim_cb3_override_enabled;
     }
 
     void BindHostComputeBuffers();
@@ -367,6 +379,7 @@ public:
     }
 
     bool is_skyrim_title = false;
+    bool skyrim_cb3_override_enabled = false;
     bool skyrim_shadow_mask_fix_active = false;
 
     std::recursive_mutex mutex;
