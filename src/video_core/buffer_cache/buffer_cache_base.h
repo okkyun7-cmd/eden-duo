@@ -259,6 +259,14 @@ public:
 
     void BindHostStageBuffers(size_t stage);
 
+    void SetTitleId(u64 title_id) noexcept {
+        is_skyrim_title = (title_id == 0x01000A10041EA000ULL);
+    }
+
+    void SetSkyrimShadowMaskFix(bool active) noexcept {
+        skyrim_shadow_mask_fix_active = active && is_skyrim_title;
+    }
+
     void BindHostComputeBuffers();
 
     /// Calls func(buffer, offset, device_addr, size) for each storage buffer the current compute
@@ -357,6 +365,9 @@ public:
             func();
         } while (channel_state->has_deleted_buffers);
     }
+
+    bool is_skyrim_title = false;
+    bool skyrim_shadow_mask_fix_active = false;
 
     std::recursive_mutex mutex;
     Runtime& runtime;

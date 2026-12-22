@@ -707,6 +707,11 @@ struct Values {
         linkage, false, "turnip_exp_conditional_rendering", Category::RendererAdvanced};
     SwitchableSetting<bool> turnip_exp_timeline_semaphore{
         linkage, true, "turnip_exp_timeline_semaphore", Category::RendererAdvanced};
+    // Skyrim (01000A10041EA000) shadow-mask shader fs=edb5f2b25fdedd1b reads uninitialized
+    // cb3[4].w (+0x4c) from the transient UBO ring buffer; sanitize invalid values on the GPU
+    // upload copy only (guest memory untouched).
+    SwitchableSetting<bool> skyrim_shadow_mask_fix{
+        linkage, true, "skyrim_shadow_mask_fix", Category::RendererAdvanced};
     // Places the "GPU" command thread like the other hot emulation threads: it joins the ADPF
     // render session, or is pinned to the performance cores where ADPF is unavailable.
     // Driver independent; read when the GPU thread starts (game launch).

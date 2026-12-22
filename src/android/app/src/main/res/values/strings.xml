@@ -648,6 +648,8 @@
     <string name="turnip_exp_conditional_rendering">Host conditional rendering</string>
     <string name="turnip_exp_conditional_rendering_description">Turnip only. Lets the GPU skip draws the game marks as hidden, which Eden normally always draws on Turnip. Can raise performance in GPU-bound games; most effective with GPU mode Accurate. May cause missing objects.</string>
     <string name="turnip_exp_timeline_semaphore">Timeline semaphores</string>
+    <string name="skyrim_shadow_mask_fix">Skyrim shadow-mask flash fix</string>
+    <string name="skyrim_shadow_mask_fix_description">Skyrim (01000A10041EA000) only. Sanitizes uninitialized cb3[4].w (+0x4c) on the GPU upload copy for shadow-mask shader edb5f2b25fdedd1b to prevent indoor/cave bright-blue flashes. No effect on other games.</string>
     <string name="turnip_texfast">Fast texture sampling (texfast)</string>
     <string name="turnip_mixed_rules">A722 GMEM/memory choice (-mixed)</string>
     <string name="turnip_mixed_rules_description">Turnip Duo -mixed build only. On (driver default): on the Adreno 722, render passes that would gain little from the GPU\'s tile memory (25 or more tiles, heavy geometry, nothing loaded) draw straight to memory instead. Off sets TU_Z_MIXED=0 and leaves the choice to the driver\'s autotune alone. Applies to all games after the app is restarted.</string>

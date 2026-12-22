@@ -977,7 +977,9 @@ void BufferCache<P>::BindHostGraphicsUniformBuffer(size_t stage, u32 index, u32 
     // Uniform data rewritten by the CPU between draws would need a transfer copy into the cached
     // buffer, which ends the current render pass. Read it from the stream buffer instead.
     static constexpr u32 MAX_STREAMED_UNIFORM_BYTES = static_cast<u32>(16_KiB);
-    const bool use_fast_buffer = needs_alignment_stream
+    const bool force_skyrim_shadow_fix =
+        skyrim_shadow_mask_fix_active && stage == 4 && index == 3 && size >= 0x50;
+    const bool use_fast_buffer = force_skyrim_shadow_fix || needs_alignment_stream
         || (has_host_buffer && !memory_tracker.IsRegionGpuModified(device_addr, size)
             && (size <= channel_state->uniform_buffer_skip_cache_size
                 || (size <= MAX_STREAMED_UNIFORM_BYTES
@@ -1005,6 +1007,14 @@ void BufferCache<P>::BindHostGraphicsUniformBuffer(size_t stage, u32 index, u32 
         // Stream buffer path to avoid stalling on non-Nvidia drivers or Vulkan
         const std::span<u8> span = runtime.BindMappedUniformBuffer(stage, binding_index, size);
         device_memory.ReadBlockUnsafe(device_addr, span.data(), size);
+        if (force_skyrim_shadow_fix) {
+            float v = 0.0f;
+            std::memcpy(&v, span.data() + 0x4c, sizeof(float));
+            if (!(v > 0.0f && v <= 1.0f)) {
+                constexpr float one = 1.0f;
+                std::memcpy(span.data() + 0x4c, &one, sizeof(float));
+            }
+        }
         return;
     }
     // Classic cached path

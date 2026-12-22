@@ -599,6 +599,7 @@ class SettingsFragmentPresenter(
             add(BooleanSetting.TURNIP_EXP_QUERY_SYNC.key)
             add(BooleanSetting.TURNIP_EXP_CONDITIONAL_RENDERING.key)
             add(BooleanSetting.TURNIP_EXP_TIMELINE_SEMAPHORE.key)
+            add(BooleanSetting.SKYRIM_SHADOW_MASK_FIX.key)
             add(BooleanSetting.EXP_GPU_THREAD_PERFORMANCE_CORES.key)
             add(BooleanSetting.TURNIP_TEXFAST.key)
             add(BooleanSetting.TURNIP_MIXED_RULES.key)

@@ -943,6 +943,13 @@ abstract class SettingsItem(
             )
             put(
                 SwitchSetting(
+                    BooleanSetting.SKYRIM_SHADOW_MASK_FIX,
+                    titleId = R.string.skyrim_shadow_mask_fix,
+                    descriptionId = R.string.skyrim_shadow_mask_fix_description
+                )
+            )
+            put(
+                SwitchSetting(
                     BooleanSetting.EXP_GPU_THREAD_PERFORMANCE_CORES,
                     titleId = R.string.exp_gpu_thread_performance_cores,
                     descriptionId = R.string.exp_gpu_thread_performance_cores_description
