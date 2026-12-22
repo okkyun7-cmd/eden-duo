@@ -277,11 +277,16 @@ private:
 
     bool is_skyrim_title = false;
     bool skyrim_clear_log_enabled = false;
-    u32 skyrim_ds_clear_matches_frame = 0;
+    bool skyrim_stencil_dirty = true;
+    u64 skyrim_dirty_zeta_addr = 0;
+    u32 skyrim_ds_clear_matches_tick = 0;
     u32 skyrim_ds_clear_log_frames = 0;
     u32 skyrim_ds_clear_min_matches = 0xFFFFFFFFu;
     u32 skyrim_ds_clear_max_matches = 0;
     u64 skyrim_ds_clear_applied_total = 0;
+    u64 skyrim_ds_clear_dirty_set_total = 0;
+    u64 skyrim_ds_clear_skipped_first_after_tick = 0;
+    u64 skyrim_ds_clear_skipped_mid_frame = 0;
     u32 skyrim_ds_clear_last_w = 0;
     u32 skyrim_ds_clear_last_h = 0;
 };

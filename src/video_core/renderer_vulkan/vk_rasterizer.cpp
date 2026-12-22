@@ -624,24 +624,42 @@ void RasterizerVulkan::Clear(u32 layer_count) {
     // stencil to 0xFF (and masks compass to 0x01) without resetting stencil when menus are closed.
     // The next frame's initial 3D depth clear only clears Z (S=0), leaving stencil=0xFF (s>>5=7)
     // across 98%+ of the screen, sending the shadow-mask shader (edb5f2b25fdedd1b) into the wrong
-    // Block $1 path (empty slice + uninitialized cb3[4].w -> flashing or blackout). Clear stencil
-    // to 0 on the first matching full-screen depth=1.0 clear per frame, preserving mid-frame
-    // depth clears (e.g. first-person viewmodel) and outdoor cascade stencil passes that follow.
+    // Block $1 path (empty slice + uninitialized cb3[4].w -> flashing or blackout). Track non-zero
+    // stencil clears directly in the GPU command stream (avoiding TickFrame()/present async races)
+    // and clear stencil to 0 on the next matching full-screen depth=1.0 clear of that D/S buffer,
+    // preserving mid-frame depth clears (e.g. first-person viewmodel) and outdoor cascade stencils.
     bool effective_use_stencil = use_stencil;
     s32 effective_clear_stencil = regs.clear_stencil;
     u32 effective_stencil_mask = regs.stencil_front_mask;
-    if (is_skyrim_title && Settings::values.skyrim_shadow_mask_fix.GetValue() &&
-        !use_color && use_depth && !use_stencil &&
-        framebuffer->HasAspectDepthBit() && framebuffer->HasAspectStencilBit() &&
-        clear_covers_render_area && regs.clear_depth == 1.0f) {
-        const u32 match_idx = skyrim_ds_clear_matches_frame++;
-        if (match_idx == 0) {
-            effective_use_stencil = true;
-            effective_clear_stencil = 0;
-            effective_stencil_mask = 0xFF;
-            ++skyrim_ds_clear_applied_total;
-            skyrim_ds_clear_last_w = render_area.width;
-            skyrim_ds_clear_last_h = render_area.height;
+    if (is_skyrim_title && framebuffer->HasAspectStencilBit()) {
+        const u64 cur_zeta_addr = regs.zeta_enable ? regs.zeta.Address() : 0ULL;
+        if (use_stencil) {
+            if (regs.clear_stencil != 0) {
+                skyrim_stencil_dirty = true;
+                skyrim_dirty_zeta_addr = cur_zeta_addr;
+                ++skyrim_ds_clear_dirty_set_total;
+            } else if (skyrim_dirty_zeta_addr == 0 || cur_zeta_addr == skyrim_dirty_zeta_addr) {
+                skyrim_stencil_dirty = false;
+            }
+        } else if (Settings::values.skyrim_shadow_mask_fix.GetValue() &&
+                   !use_color && use_depth && framebuffer->HasAspectDepthBit() &&
+                   clear_covers_render_area && regs.clear_depth == 1.0f) {
+            const u32 match_in_tick = skyrim_ds_clear_matches_tick++;
+            const bool zeta_matches =
+                (skyrim_dirty_zeta_addr == 0 || cur_zeta_addr == skyrim_dirty_zeta_addr);
+            if (skyrim_stencil_dirty && zeta_matches) {
+                effective_use_stencil = true;
+                effective_clear_stencil = 0;
+                effective_stencil_mask = 0xFF;
+                skyrim_stencil_dirty = false;
+                ++skyrim_ds_clear_applied_total;
+                skyrim_ds_clear_last_w = render_area.width;
+                skyrim_ds_clear_last_h = render_area.height;
+            } else if (match_in_tick == 0) {
+                ++skyrim_ds_clear_skipped_first_after_tick;
+            } else {
+                ++skyrim_ds_clear_skipped_mid_frame;
+            }
         }
     }
 
@@ -1073,26 +1091,29 @@ void RasterizerVulkan::TickFrame() {
     if (is_skyrim_title) {
         if (skyrim_clear_log_enabled) {
             skyrim_ds_clear_min_matches =
-                std::min(skyrim_ds_clear_min_matches, skyrim_ds_clear_matches_frame);
+                std::min(skyrim_ds_clear_min_matches, skyrim_ds_clear_matches_tick);
             skyrim_ds_clear_max_matches =
-                std::max(skyrim_ds_clear_max_matches, skyrim_ds_clear_matches_frame);
+                std::max(skyrim_ds_clear_max_matches, skyrim_ds_clear_matches_tick);
             ++skyrim_ds_clear_log_frames;
             if (skyrim_ds_clear_log_frames >= 60) {
 #ifdef ANDROID
                 __android_log_print(
-                    ANDROID_LOG_INFO, "SkyrimClearFix",
-                    "matches/frame last=%u min=%u max=%u applied_total=%llu last_area=%ux%u",
-                    skyrim_ds_clear_matches_frame, skyrim_ds_clear_min_matches,
-                    skyrim_ds_clear_max_matches,
+                    ANDROID_LOG_ERROR, "SkyrimClearFix",
+                    "applied=%llu dirty_set=%llu skip_first=%llu skip_mid=%llu "
+                    "matches/tick(last=%u min=%u max=%u) area=%ux%u",
                     static_cast<unsigned long long>(skyrim_ds_clear_applied_total),
-                    skyrim_ds_clear_last_w, skyrim_ds_clear_last_h);
+                    static_cast<unsigned long long>(skyrim_ds_clear_dirty_set_total),
+                    static_cast<unsigned long long>(skyrim_ds_clear_skipped_first_after_tick),
+                    static_cast<unsigned long long>(skyrim_ds_clear_skipped_mid_frame),
+                    skyrim_ds_clear_matches_tick, skyrim_ds_clear_min_matches,
+                    skyrim_ds_clear_max_matches, skyrim_ds_clear_last_w, skyrim_ds_clear_last_h);
 #endif
                 skyrim_ds_clear_log_frames = 0;
                 skyrim_ds_clear_min_matches = 0xFFFFFFFFu;
                 skyrim_ds_clear_max_matches = 0;
             }
         }
-        skyrim_ds_clear_matches_frame = 0;
+        skyrim_ds_clear_matches_tick = 0;
     }
     DSModCompleteTextureReadbacks(); // Eden Duo (vk_dsmod_texture_readback.cpp)
     guest_descriptor_queue.TickFrame();
@@ -1182,11 +1203,16 @@ void RasterizerVulkan::LoadDiskResources(u64 title_id, std::stop_token stop_load
                                          const VideoCore::DiskResourceLoadCallback& callback) {
     is_skyrim_title = (title_id == 0x01000A10041EA000ULL);
     skyrim_clear_log_enabled = false;
-    skyrim_ds_clear_matches_frame = 0;
+    skyrim_stencil_dirty = true;
+    skyrim_dirty_zeta_addr = 0;
+    skyrim_ds_clear_matches_tick = 0;
     skyrim_ds_clear_log_frames = 0;
     skyrim_ds_clear_min_matches = 0xFFFFFFFFu;
     skyrim_ds_clear_max_matches = 0;
     skyrim_ds_clear_applied_total = 0;
+    skyrim_ds_clear_dirty_set_total = 0;
+    skyrim_ds_clear_skipped_first_after_tick = 0;
+    skyrim_ds_clear_skipped_mid_frame = 0;
     skyrim_ds_clear_last_w = 0;
     skyrim_ds_clear_last_h = 0;
 #ifdef ANDROID
