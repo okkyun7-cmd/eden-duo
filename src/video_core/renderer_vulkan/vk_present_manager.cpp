@@ -628,7 +628,8 @@ void PresentManager::CopyToSwapchainImpl(Frame* frame) {
     frame_submitted = true;
 
     // Present
-    swapchain.Present(render_semaphore);
+    swapchain.Present(render_semaphore, frame->fg_hold_ns);
+    frame->fg_hold_ns = 0;
 }
 
 } // namespace Vulkan

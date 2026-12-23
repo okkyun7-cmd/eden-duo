@@ -271,18 +271,38 @@ void RendererVulkan::Composite(std::span<const Tegra::FramebufferConfig> framebu
     if (!dsmod_aux->IsInlineActive()) {
         void(frame_gen.WantedGenerations(present_manager.MaxExtraFrames()));
 
+        VkImageView depth_view = VK_NULL_HANDLE;
+        VkExtent2D depth_ext{};
+        std::array<f32, 4> depth_rect{0.0f, 0.0f, 1.0f, 1.0f};
+        if (rasterizer.GetFgDepthSnapshot(depth_view, depth_ext) && layout.width > 0 &&
+            layout.height > 0 && layout.screen.GetWidth() > 0 && layout.screen.GetHeight() > 0) {
+            const f32 fw = static_cast<f32>(layout.width);
+            const f32 fh = static_cast<f32>(layout.height);
+            depth_rect = {
+                static_cast<f32>(layout.screen.left) / fw,
+                static_cast<f32>(layout.screen.top) / fh,
+                fw / static_cast<f32>(layout.screen.GetWidth()),
+                fh / static_cast<f32>(layout.screen.GetHeight()),
+            };
+        }
+
         frame_gen.Process(device, frame, present_manager.SwapchainImageFormat(),
-                          GuestExtent(primary));
+                          GuestExtent(primary), depth_view, depth_rect);
 
         const size_t generated_frames = frame_gen.GeneratedFrameCount();
+        const u64 fg_hold_ns = frame_gen.RecommendedHoldNs();
         for (size_t generation = 0; generation < generated_frames; ++generation) {
             Frame* generated = present_manager.GetRenderFrame();
             blit_swapchain.PrepareFrame(device, generated, render_window.GetFramebufferLayout());
             frame_gen.GenerateInto(device, generated, generation,
                                    present_manager.SwapchainImageFormat());
+            generated->fg_hold_ns = fg_hold_ns;
             scheduler.Flush(*generated->render_ready);
             present_manager.Present(generated);
         }
+        frame->fg_hold_ns = fg_hold_ns;
+    } else {
+        frame->fg_hold_ns = 0;
     }
 #endif
 

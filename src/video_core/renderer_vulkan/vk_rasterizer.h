@@ -145,6 +145,15 @@ public:
                                                             VAddr framebuffer_addr,
                                                             u32 pixel_stride);
 
+    bool GetFgDepthSnapshot(VkImageView& out_view, VkExtent2D& out_extent) const noexcept {
+        if (!skyrim_depth_snap_ready || !skyrim_depth_snap_view) {
+            return false;
+        }
+        out_view = *skyrim_depth_snap_view;
+        out_extent = skyrim_depth_snap_extent;
+        return true;
+    }
+
 private:
     static constexpr const u64 NEEDS_D24[] = {
         0x01006A800016E000ULL, // SSBU
@@ -289,6 +298,11 @@ private:
     u64 skyrim_ds_clear_skipped_mid_frame = 0;
     u32 skyrim_ds_clear_last_w = 0;
     u32 skyrim_ds_clear_last_h = 0;
+    bool fg_depth_capture_enabled = false;
+    bool skyrim_depth_snap_ready = false;
+    VkExtent2D skyrim_depth_snap_extent{};
+    vk::Image skyrim_depth_snap_image;
+    vk::ImageView skyrim_depth_snap_view;
 };
 
 } // namespace Vulkan

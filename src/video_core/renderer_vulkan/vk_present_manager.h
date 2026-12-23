@@ -38,6 +38,7 @@ struct Frame {
     vk::Semaphore render_ready;
     vk::Fence present_done;
     bool storage_capable{};
+    u64 fg_hold_ns{};
 };
 
 class PresentManager {

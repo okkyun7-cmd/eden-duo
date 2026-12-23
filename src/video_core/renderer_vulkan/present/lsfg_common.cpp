@@ -184,7 +184,7 @@ VkBuffer LsfgResources::GetBuffer(f32 timestamp, bool first_iter, bool first_ite
         .resolution_inv_scale = 1.0f / flow_scale,
         .timestamp = timestamp,
         .ui_threshold = 0.5f,
-        .padding = {0, 0, 0},
+        .padding = {depth_valid ? 1u : 0u, 0, 0},
     };
 
     const std::span<u8> mapped = buffer.Mapped();

@@ -41,7 +41,7 @@ public:
     bool AcquireNextImage();
 
     /// Presents the rendered image to the swapchain.
-    void Present(VkSemaphore render_semaphore);
+    void Present(VkSemaphore render_semaphore, u64 fg_hold_ns = 0);
 
     /// Returns true when the swapchain needs to be recreated.
     bool NeedsRecreation() const {
@@ -116,6 +116,21 @@ private:
     /// The DSMod second screen: stamp every present slightly ahead (see Present).
     bool explicit_present_time{};
     u32 present_id{};
+    bool fg_timing_inited{};
+    bool fg_timing_log_on{};
+    u64 fg_refresh_ns{8'333'333ULL};
+    u64 fg_last_desired_ns{};
+    u64 fg_last_actual_ns{};
+    u32 fg_stat_n{};
+    u32 fg_stat_b8{};
+    u32 fg_stat_b16{};
+    u32 fg_stat_b25{};
+    u32 fg_stat_late{};
+    u64 fg_stat_sum_ns{};
+    PFN_vkGetRefreshCycleDurationGOOGLE pfn_get_refresh_cycle{};
+    PFN_vkGetPastPresentationTimingGOOGLE pfn_get_past_timing{};
+    void InitFgDisplayTiming();
+    void PollFgPastTimings();
     void CreateSemaphores();
     void CreateImageViews();
 

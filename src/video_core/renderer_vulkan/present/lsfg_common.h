@@ -107,12 +107,17 @@ public:
     [[nodiscard]] VkBuffer GetBuffer(f32 timestamp = 0.0f, bool first_iter = false,
                                      bool first_iter_s = false);
 
+    void SetDepthValid(bool valid) noexcept {
+        depth_valid = valid;
+    }
+
     [[nodiscard]] static VkDeviceSize BufferSize();
 
 private:
     const Device* device{};
     MemoryAllocator* memory_allocator{};
     f32 flow_scale{1.0f};
+    bool depth_valid{};
 
     std::map<u64, vk::Sampler> samplers;
     std::map<u64, vk::Buffer> buffers;

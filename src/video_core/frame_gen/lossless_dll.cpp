@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <optional>
 #include <span>
@@ -17,6 +18,14 @@
 namespace VideoCore::FrameGen {
 
 namespace {
+
+std::atomic<bool> g_is_duo_dropin_dll{false};
+
+void DetectDuoDropinMarker(std::span<const u8> image) {
+    static constexpr std::string_view MARKER = "Not Lossless Scaling";
+    const auto it = std::search(image.begin(), image.end(), MARKER.begin(), MARKER.end());
+    g_is_duo_dropin_dll.store(it != image.end(), std::memory_order_relaxed);
+}
 
 constexpr u16 DOS_MAGIC = 0x5A4D;
 constexpr u32 PE_SIGNATURE = 0x00004550;
@@ -465,8 +474,11 @@ LosslessStatus LoadShaderModules(ShaderModules& out_modules) {
     std::vector<u8> image;
     const LosslessStatus read_status = ReadImageFile(GetLosslessDllPath(), image);
     if (read_status != LosslessStatus::Ok) {
+        g_is_duo_dropin_dll.store(false, std::memory_order_relaxed);
         return read_status;
     }
+
+    DetectDuoDropinMarker(image);
 
     const u64 source_size = image.size();
     const u64 source_hash =
@@ -501,6 +513,10 @@ LosslessStatus LoadShaderModules(ShaderModules& out_modules) {
     }
 
     return LosslessStatus::Ok;
+}
+
+bool IsDuoDropinDll() {
+    return g_is_duo_dropin_dll.load(std::memory_order_relaxed);
 }
 
 LosslessStatus BuildShaderCache() {

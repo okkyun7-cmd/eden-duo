@@ -7,11 +7,14 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <limits>
 #include <vector>
 
 #ifdef __ANDROID__
 #include <android/api-level.h>
+#include <android/log.h>
+#include <sys/stat.h>
 #endif
 
 #include "common/logging.h"
@@ -227,32 +230,140 @@ bool Swapchain::AcquireNextImage() {
     return is_suboptimal || is_outdated;
 }
 
-void Swapchain::Present(VkSemaphore render_semaphore) {
+void Swapchain::InitFgDisplayTiming() {
+    if (fg_timing_inited) {
+        return;
+    }
+    fg_timing_inited = true;
+    fg_last_desired_ns = 0;
+    fg_last_actual_ns = 0;
+    fg_stat_n = fg_stat_b8 = fg_stat_b16 = fg_stat_b25 = fg_stat_late = 0;
+    fg_stat_sum_ns = 0;
+#ifdef __ANDROID__
+    struct stat st {};
+    fg_timing_log_on =
+        (stat("/sdcard/Android/data/dev.igawa6.edenduo.rpduo/files/fg_timing_log_on", &st) == 0);
+#endif
+    if (!device.IsGoogleDisplayTimingEnabled()) {
+        return;
+    }
+    const auto& dld = device.GetDispatchLoader();
+    const VkDevice vk_dev = *device.GetLogical();
+    if (dld.vkGetDeviceProcAddr) {
+        pfn_get_refresh_cycle = reinterpret_cast<PFN_vkGetRefreshCycleDurationGOOGLE>(
+            dld.vkGetDeviceProcAddr(vk_dev, "vkGetRefreshCycleDurationGOOGLE"));
+        pfn_get_past_timing = reinterpret_cast<PFN_vkGetPastPresentationTimingGOOGLE>(
+            dld.vkGetDeviceProcAddr(vk_dev, "vkGetPastPresentationTimingGOOGLE"));
+    }
+    if (pfn_get_refresh_cycle && *swapchain) {
+        VkRefreshCycleDurationGOOGLE rcd{};
+        if (pfn_get_refresh_cycle(vk_dev, *swapchain, &rcd) == VK_SUCCESS &&
+            rcd.refreshDuration >= 4'000'000ULL && rcd.refreshDuration <= 34'000'000ULL) {
+            fg_refresh_ns = rcd.refreshDuration;
+        }
+    }
+}
+
+void Swapchain::PollFgPastTimings() {
+    if (!pfn_get_past_timing || !*swapchain) {
+        return;
+    }
+    VkPastPresentationTimingGOOGLE pt[16];
+    u32 n = 16;
+    if (pfn_get_past_timing(*device.GetLogical(), *swapchain, &n, pt) != VK_SUCCESS || n == 0) {
+        return;
+    }
+    for (u32 i = 0; i < n; ++i) {
+        const u64 act = pt[i].actualPresentTime;
+        const u64 des = pt[i].desiredPresentTime;
+        if (des > 0 && act > des + fg_refresh_ns) {
+            ++fg_stat_late;
+        }
+        if (fg_last_actual_ns > 0 && act > fg_last_actual_ns) {
+            const u64 dt = act - fg_last_actual_ns;
+            if (dt < 200'000'000ULL) {
+                ++fg_stat_n;
+                fg_stat_sum_ns += dt;
+                if (dt < 12'500'000ULL) {
+                    ++fg_stat_b8;
+                } else if (dt < 20'800'000ULL) {
+                    ++fg_stat_b16;
+                } else {
+                    ++fg_stat_b25;
+                }
+            }
+        }
+        fg_last_actual_ns = act;
+    }
+#ifdef __ANDROID__
+    if (fg_timing_log_on && fg_stat_n >= 120) {
+        const double inv = 100.0 / static_cast<double>(fg_stat_n);
+        const double avg_ms = static_cast<double>(fg_stat_sum_ns) / (static_cast<double>(fg_stat_n) * 1e6);
+        const double fps = avg_ms > 0.0 ? 1000.0 / avg_ms : 0.0;
+        __android_log_print(
+            ANDROID_LOG_ERROR, "EdenFG",
+            "FG_TIMING n=%u fps=%.2f avg=%.2fms b8=%.1f%% b16=%.1f%% b25+=%.1f%% late=%u refresh=%.2fms",
+            fg_stat_n, fps, avg_ms, fg_stat_b8 * inv, fg_stat_b16 * inv, fg_stat_b25 * inv,
+            fg_stat_late, static_cast<double>(fg_refresh_ns) / 1e6);
+        fg_stat_n = fg_stat_b8 = fg_stat_b16 = fg_stat_b25 = fg_stat_late = 0;
+        fg_stat_sum_ns = 0;
+    }
+#endif
+}
+
+void Swapchain::Present(VkSemaphore render_semaphore, u64 fg_hold_ns) {
     const auto present_queue{device.GetPresentQueue()};
-    // The DSMod second screen stamps each present 1 ms ahead (VK_GOOGLE_display_timing -> the
-    // ANativeWindow buffer timestamp). Some Android builds hook a frame pacer into
-    // BufferQueueProducer::queueBuffer (AYN Thor: libpenguin_impl.so, vendor.perf.framepacing.enable)
-    // that paces every SurfaceView layer of a game to the PRIMARY panel's vsync by sleeping in
-    // queueBuffer; it leaves a layer alone when its buffer carries an explicit timestamp that is
-    // still in the future at queue time. Paced, the second screen's irregular ~30 Hz presents slept
-    // 4-5 ms on average and up to 25 ms each inside vkQueuePresentKHR, holding the queue lock the
-    // game's submits and its own present need, and the game lost 5-15 fps while the map scrolled.
-    // SurfaceFlinger shows a buffer at the first vsync whose expected present time is at or after
-    // its timestamp; that time is at least a frame ahead when it composes, so 1 ms ahead shows at
-    // the same vsync an automatic timestamp would.
-    // The stamp is taken under the queue lock, right before the present: a wait for the lock
-    // must not use up the 1 ms.
     std::scoped_lock lock{scheduler.submit_mutex};
     VkPresentTimeGOOGLE present_time{};
     VkPresentTimesInfoGOOGLE present_times{};
-    const bool stamp = explicit_present_time && device.IsGoogleDisplayTimingEnabled();
-    if (stamp) {
+    bool stamp = false;
+    const bool use_fg_timing =
+        !explicit_present_time && fg_hold_ns > 0 && device.IsGoogleDisplayTimingEnabled();
+
+    if (explicit_present_time && device.IsGoogleDisplayTimingEnabled()) {
+        stamp = true;
         present_time.presentID = ++present_id;
         present_time.desiredPresentTime = static_cast<u64>(
             std::chrono::duration_cast<std::chrono::nanoseconds>(
                 (std::chrono::steady_clock::now() + std::chrono::milliseconds{1})
                     .time_since_epoch())
                 .count());
+    } else if (use_fg_timing) {
+        InitFgDisplayTiming();
+        const u64 rns = fg_refresh_ns ? fg_refresh_ns : 8'333'333ULL;
+        // Snap hold to whole panel refreshes (vka_fg_pace.h rule: e.g. 2 refreshes = 16.67ms @ 120Hz)
+        double r = static_cast<double>(fg_hold_ns) / static_cast<double>(rns);
+        double w = std::floor(r);
+        double nr = std::round(r);
+        u64 snapped = fg_hold_ns;
+        if (w >= 1.0 && r - w <= 0.15) {
+            snapped = static_cast<u64>(w) * rns;
+        } else if (nr >= 1.0 && nr > r && nr - r <= 0.02) {
+            snapped = static_cast<u64>(nr) * rns;
+        } else if (nr >= 2.0) {
+            snapped = static_cast<u64>(nr) * rns;
+        }
+        const u64 now_ns = static_cast<u64>(
+            std::chrono::duration_cast<std::chrono::nanoseconds>(
+                std::chrono::steady_clock::now().time_since_epoch())
+                .count());
+        u64 want = fg_last_desired_ns ? (fg_last_desired_ns + snapped) : now_ns;
+        if (want < now_ns) {
+            want = now_ns;
+        }
+        // Anti-feedback-slowdown clamp: never let desired time drift > 2 holds ahead of wall clock
+        if (want > now_ns + 2ULL * snapped) {
+            want = now_ns + 2ULL * snapped;
+        }
+        fg_last_desired_ns = want;
+        present_time.presentID = ++present_id;
+        present_time.desiredPresentTime = want > (rns / 2) ? (want - rns / 2) : want;
+        stamp = true;
+    } else {
+        fg_last_desired_ns = 0;
+    }
+
+    if (stamp) {
         present_times = VkPresentTimesInfoGOOGLE{
             .sType = VK_STRUCTURE_TYPE_PRESENT_TIMES_INFO_GOOGLE,
             .pNext = nullptr,
@@ -289,6 +400,9 @@ void Swapchain::Present(VkSemaphore render_semaphore) {
     ++frame_index;
     if (frame_index >= image_count) {
         frame_index = 0;
+    }
+    if (use_fg_timing) {
+        PollFgPastTimings();
     }
 }
 
@@ -403,6 +517,9 @@ void Swapchain::CreateSemaphores() {
 
 void Swapchain::Destroy() {
     frame_index = 0;
+    fg_timing_inited = false;
+    fg_last_desired_ns = 0;
+    fg_last_actual_ns = 0;
     present_semaphores.clear();
     render_semaphores.clear();
     swapchain.reset();

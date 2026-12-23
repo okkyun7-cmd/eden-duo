@@ -22,11 +22,12 @@ constexpr size_t FIRST_DELTA_LEVEL = 4;
 
 LsfgChain::LsfgChain(const Device& device, MemoryAllocator& memory_allocator,
                      const LsfgShaders& shaders, VkExtent2D extent, VkFormat format,
-                     f32 flow_scale)
+                     f32 flow_scale, bool depth_valid)
     : resources{device, memory_allocator, flow_scale},
       descriptor_pool{CreateLsfgDescriptorPool(
           device, FIXED_DESCRIPTOR_SETS +
                       DESCRIPTOR_SETS_PER_SLOT * static_cast<u32>(LSFG_GENERATION_SLOTS))} {
+    resources.SetDepthValid(depth_valid);
     for (auto& image : frames) {
         image = LsfgImage(device, memory_allocator, extent, format);
     }

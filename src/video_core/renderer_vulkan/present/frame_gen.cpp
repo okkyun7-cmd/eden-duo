@@ -2,9 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <string>
 #include <vector>
+
+#ifdef __ANDROID__
+#include <android/log.h>
+#include <sys/stat.h>
+#endif
 
 #include "common/frame_gen_input.h"
 #include "common/fs/file.h"
@@ -12,6 +18,7 @@
 #include "common/fs/path_util.h"
 #include "common/logging.h"
 #include "common/settings.h"
+#include "video_core/frame_gen/lossless_dll.h"
 #include "video_core/renderer_vulkan/present/frame_gen.h"
 #include "video_core/renderer_vulkan/present/util.h"
 #include "video_core/renderer_vulkan/vk_present_manager.h"
@@ -26,6 +33,93 @@ constexpr size_t COLOR_CHANNELS = 4;
 constexpr u64 LSFG_REQUIRED_FRAMES = 2;
 constexpr u32 LSFG_RECURRENCE_FRAMES = 2;
 constexpr u32 STABLE_MODE_ID = 1;
+
+static constexpr u32 DEPTH_PACK_SPV[] = {
+    0x07230203u, 0x00010000u, 0x000d000au, 0x000000b4u, 0x00000000u, 0x00020011u, 0x00000001u, 0x00020011u,
+    0x00000032u, 0x0006000bu, 0x00000001u, 0x4c534c47u, 0x6474732eu, 0x3035342eu, 0x00000000u, 0x0003000eu,
+    0x00000000u, 0x00000001u, 0x0006000fu, 0x00000005u, 0x00000004u, 0x6e69616du, 0x00000000u, 0x0000000du,
+    0x00060010u, 0x00000004u, 0x00000011u, 0x00000010u, 0x00000010u, 0x00000001u, 0x00040047u, 0x0000000du,
+    0x0000000bu, 0x0000001cu, 0x00040047u, 0x00000016u, 0x00000022u, 0x00000000u, 0x00040047u, 0x00000016u,
+    0x00000021u, 0x00000001u, 0x00050048u, 0x00000035u, 0x00000000u, 0x00000023u, 0x00000000u, 0x00050048u,
+    0x00000035u, 0x00000001u, 0x00000023u, 0x00000010u, 0x00030047u, 0x00000035u, 0x00000002u, 0x00040047u,
+    0x0000006du, 0x00000022u, 0x00000000u, 0x00040047u, 0x0000006du, 0x00000021u, 0x00000000u, 0x00040047u,
+    0x0000009du, 0x0000000bu, 0x00000019u, 0x00020013u, 0x00000002u, 0x00030021u, 0x00000003u, 0x00000002u,
+    0x00040015u, 0x00000006u, 0x00000020u, 0x00000001u, 0x00040017u, 0x00000007u, 0x00000006u, 0x00000002u,
+    0x00040015u, 0x0000000au, 0x00000020u, 0x00000000u, 0x00040017u, 0x0000000bu, 0x0000000au, 0x00000003u,
+    0x00040020u, 0x0000000cu, 0x00000001u, 0x0000000bu, 0x0004003bu, 0x0000000cu, 0x0000000du, 0x00000001u,
+    0x00040017u, 0x0000000eu, 0x0000000au, 0x00000002u, 0x00030016u, 0x00000013u, 0x00000020u, 0x00090019u,
+    0x00000014u, 0x00000013u, 0x00000001u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000002u, 0x00000004u,
+    0x00040020u, 0x00000015u, 0x00000000u, 0x00000014u, 0x0004003bu, 0x00000015u, 0x00000016u, 0x00000000u,
+    0x00020014u, 0x0000001bu, 0x00040017u, 0x0000001cu, 0x0000001bu, 0x00000002u, 0x00040017u, 0x00000022u,
+    0x00000013u, 0x00000004u, 0x00040017u, 0x00000028u, 0x00000013u, 0x00000002u, 0x0004002bu, 0x00000013u,
+    0x0000002du, 0x3f000000u, 0x0004001eu, 0x00000035u, 0x00000022u, 0x00000013u, 0x00040020u, 0x00000036u,
+    0x00000009u, 0x00000035u, 0x0004003bu, 0x00000036u, 0x00000037u, 0x00000009u, 0x0004002bu, 0x00000006u,
+    0x00000038u, 0x00000000u, 0x00040020u, 0x00000039u, 0x00000009u, 0x00000022u, 0x0004002bu, 0x00000013u,
+    0x00000043u, 0x00000000u, 0x0005002cu, 0x00000028u, 0x00000044u, 0x00000043u, 0x00000043u, 0x0004002bu,
+    0x00000013u, 0x0000004bu, 0x3f800000u, 0x0005002cu, 0x00000028u, 0x0000004cu, 0x0000004bu, 0x0000004bu,
+    0x0004002bu, 0x00000006u, 0x0000005cu, 0x00000001u, 0x00040020u, 0x0000005du, 0x00000009u, 0x00000013u,
+    0x0004002bu, 0x0000000au, 0x00000063u, 0x00000001u, 0x00090019u, 0x0000006au, 0x00000013u, 0x00000001u,
+    0x00000000u, 0x00000000u, 0x00000000u, 0x00000001u, 0x00000000u, 0x0003001bu, 0x0000006bu, 0x0000006au,
+    0x00040020u, 0x0000006cu, 0x00000000u, 0x0000006bu, 0x0004003bu, 0x0000006cu, 0x0000006du, 0x00000000u,
+    0x0004002bu, 0x0000000au, 0x00000071u, 0x00000000u, 0x0004002bu, 0x00000013u, 0x0000007au, 0x40000000u,
+    0x0004002bu, 0x00000013u, 0x0000007du, 0x33d6bf95u, 0x0004002bu, 0x00000013u, 0x0000007fu, 0x3e800000u,
+    0x0004002bu, 0x00000013u, 0x0000008cu, 0x437e0000u, 0x0004002bu, 0x0000000au, 0x0000009cu, 0x00000010u,
+    0x0006002cu, 0x0000000bu, 0x0000009du, 0x0000009cu, 0x0000009cu, 0x00000063u, 0x0005002cu, 0x00000028u,
+    0x000000abu, 0x0000002du, 0x0000002du, 0x0004002bu, 0x00000013u, 0x000000adu, 0x3b808081u, 0x0004002bu,
+    0x00000013u, 0x000000aeu, 0xbf000000u, 0x00050036u, 0x00000002u, 0x00000004u, 0x00000000u, 0x00000003u,
+    0x000200f8u, 0x00000005u, 0x000300f7u, 0x0000009eu, 0x00000000u, 0x000300fbu, 0x00000071u, 0x0000009fu,
+    0x000200f8u, 0x0000009fu, 0x0004003du, 0x0000000bu, 0x0000000fu, 0x0000000du, 0x0007004fu, 0x0000000eu,
+    0x00000010u, 0x0000000fu, 0x0000000fu, 0x00000000u, 0x00000001u, 0x0004007cu, 0x00000007u, 0x00000011u,
+    0x00000010u, 0x0004003du, 0x00000014u, 0x00000017u, 0x00000016u, 0x00040068u, 0x00000007u, 0x00000018u,
+    0x00000017u, 0x000500afu, 0x0000001cu, 0x0000001du, 0x00000011u, 0x00000018u, 0x0004009au, 0x0000001bu,
+    0x0000001eu, 0x0000001du, 0x000300f7u, 0x00000020u, 0x00000000u, 0x000400fau, 0x0000001eu, 0x0000001fu,
+    0x00000020u, 0x000200f8u, 0x0000001fu, 0x000200f9u, 0x0000009eu, 0x000200f8u, 0x00000020u, 0x0004003du,
+    0x00000014u, 0x00000025u, 0x00000016u, 0x00050062u, 0x00000022u, 0x00000027u, 0x00000025u, 0x00000011u,
+    0x0004006fu, 0x00000028u, 0x0000002cu, 0x00000011u, 0x00050081u, 0x00000028u, 0x0000002fu, 0x0000002cu,
+    0x000000abu, 0x0004006fu, 0x00000028u, 0x00000031u, 0x00000018u, 0x00050088u, 0x00000028u, 0x00000032u,
+    0x0000002fu, 0x00000031u, 0x00050041u, 0x00000039u, 0x0000003au, 0x00000037u, 0x00000038u, 0x0004003du,
+    0x00000022u, 0x0000003bu, 0x0000003au, 0x0007004fu, 0x00000028u, 0x0000003cu, 0x0000003bu, 0x0000003bu,
+    0x00000000u, 0x00000001u, 0x00050083u, 0x00000028u, 0x0000003du, 0x00000032u, 0x0000003cu, 0x0007004fu,
+    0x00000028u, 0x00000040u, 0x0000003bu, 0x0000003bu, 0x00000002u, 0x00000003u, 0x00050085u, 0x00000028u,
+    0x00000041u, 0x0000003du, 0x00000040u, 0x000500b8u, 0x0000001cu, 0x00000045u, 0x00000041u, 0x00000044u,
+    0x0004009au, 0x0000001bu, 0x00000046u, 0x00000045u, 0x000400a8u, 0x0000001bu, 0x00000047u, 0x00000046u,
+    0x000300f7u, 0x00000049u, 0x00000000u, 0x000400fau, 0x00000047u, 0x00000048u, 0x00000049u, 0x000200f8u,
+    0x00000048u, 0x000500bau, 0x0000001cu, 0x0000004du, 0x00000041u, 0x0000004cu, 0x0004009au, 0x0000001bu,
+    0x0000004eu, 0x0000004du, 0x000200f9u, 0x00000049u, 0x000200f8u, 0x00000049u, 0x000700f5u, 0x0000001bu,
+    0x0000004fu, 0x00000046u, 0x00000020u, 0x0000004eu, 0x00000048u, 0x000300f7u, 0x00000051u, 0x00000000u,
+    0x000400fau, 0x0000004fu, 0x00000050u, 0x00000051u, 0x000200f8u, 0x00000050u, 0x0004003du, 0x00000014u,
+    0x00000052u, 0x00000016u, 0x00050051u, 0x00000013u, 0x00000057u, 0x00000027u, 0x00000000u, 0x00050051u,
+    0x00000013u, 0x00000058u, 0x00000027u, 0x00000001u, 0x00050051u, 0x00000013u, 0x00000059u, 0x00000027u,
+    0x00000002u, 0x00070050u, 0x00000022u, 0x0000005au, 0x00000057u, 0x00000058u, 0x00000059u, 0x00000043u,
+    0x00040063u, 0x00000052u, 0x00000011u, 0x0000005au, 0x000200f9u, 0x0000009eu, 0x000200f8u, 0x00000051u,
+    0x00050041u, 0x0000005du, 0x0000005eu, 0x00000037u, 0x0000005cu, 0x0004003du, 0x00000013u, 0x0000005fu,
+    0x0000005eu, 0x000500bau, 0x0000001bu, 0x00000060u, 0x0000005fu, 0x0000002du, 0x000300f7u, 0x00000062u,
+    0x00000000u, 0x000400fau, 0x00000060u, 0x00000061u, 0x00000062u, 0x000200f8u, 0x00000061u, 0x00050051u,
+    0x00000013u, 0x00000066u, 0x00000041u, 0x00000001u, 0x00050083u, 0x00000013u, 0x00000067u, 0x0000004bu,
+    0x00000066u, 0x00060052u, 0x00000028u, 0x000000b1u, 0x00000067u, 0x00000041u, 0x00000001u, 0x000200f9u,
+    0x00000062u, 0x000200f8u, 0x00000062u, 0x000700f5u, 0x00000028u, 0x000000b3u, 0x00000041u, 0x00000051u,
+    0x000000b1u, 0x00000061u, 0x0004003du, 0x0000006bu, 0x0000006eu, 0x0000006du, 0x00070058u, 0x00000022u,
+    0x00000070u, 0x0000006eu, 0x000000b3u, 0x00000002u, 0x00000043u, 0x00050051u, 0x00000013u, 0x00000072u,
+    0x00000070u, 0x00000000u, 0x0008000cu, 0x00000013u, 0x00000073u, 0x00000001u, 0x0000002bu, 0x00000072u,
+    0x00000043u, 0x0000004bu, 0x000500b8u, 0x0000001bu, 0x00000076u, 0x00000073u, 0x0000002du, 0x000300f7u,
+    0x00000079u, 0x00000000u, 0x000400fau, 0x00000076u, 0x00000078u, 0x00000082u, 0x000200f8u, 0x00000078u,
+    0x00050085u, 0x00000013u, 0x0000007cu, 0x0000007au, 0x00000073u, 0x0007000cu, 0x00000013u, 0x0000007eu,
+    0x00000001u, 0x00000028u, 0x0000007cu, 0x0000007du, 0x0007000cu, 0x00000013u, 0x00000080u, 0x00000001u,
+    0x0000001au, 0x0000007eu, 0x0000007fu, 0x00050085u, 0x00000013u, 0x00000081u, 0x0000002du, 0x00000080u,
+    0x000200f9u, 0x00000079u, 0x000200f8u, 0x00000082u, 0x00050083u, 0x00000013u, 0x00000084u, 0x0000004bu,
+    0x00000073u, 0x00050085u, 0x00000013u, 0x00000085u, 0x0000007au, 0x00000084u, 0x0007000cu, 0x00000013u,
+    0x00000086u, 0x00000001u, 0x00000028u, 0x00000085u, 0x0000007du, 0x0007000cu, 0x00000013u, 0x00000087u,
+    0x00000001u, 0x0000001au, 0x00000086u, 0x0000007fu, 0x0008000cu, 0x00000013u, 0x00000089u, 0x00000001u,
+    0x00000032u, 0x000000aeu, 0x00000087u, 0x0000004bu, 0x000200f9u, 0x00000079u, 0x000200f8u, 0x00000079u,
+    0x000700f5u, 0x00000013u, 0x000000a4u, 0x00000081u, 0x00000078u, 0x00000089u, 0x00000082u, 0x0008000cu,
+    0x00000013u, 0x0000008eu, 0x00000001u, 0x0000002bu, 0x000000a4u, 0x00000043u, 0x0000004bu, 0x0008000cu,
+    0x00000013u, 0x00000090u, 0x00000001u, 0x00000032u, 0x0000008cu, 0x0000008eu, 0x0000004bu, 0x00050085u,
+    0x00000013u, 0x00000092u, 0x00000090u, 0x000000adu, 0x0004003du, 0x00000014u, 0x00000093u, 0x00000016u,
+    0x00050051u, 0x00000013u, 0x00000098u, 0x00000027u, 0x00000000u, 0x00050051u, 0x00000013u, 0x00000099u,
+    0x00000027u, 0x00000001u, 0x00050051u, 0x00000013u, 0x0000009au, 0x00000027u, 0x00000002u, 0x00070050u,
+    0x00000022u, 0x0000009bu, 0x00000098u, 0x00000099u, 0x0000009au, 0x00000092u, 0x00040063u, 0x00000093u,
+    0x00000011u, 0x0000009bu, 0x000200f9u, 0x0000009eu, 0x000200f8u, 0x0000009eu, 0x000100fdu, 0x00010038u,
+};
 
 [[nodiscard]] f32 ManualFlowScale() {
     return static_cast<f32>(Settings::values.frame_gen_flow_scale.GetValue()) / 100.0f;
@@ -227,13 +321,275 @@ FrameGen::FrameGen(MemoryAllocator& memory_allocator_, Scheduler& scheduler_)
 
 FrameGen::~FrameGen() = default;
 
+void FrameGen::InitDuoExtensions(const Device& device) {
+    if (duo_ext_inited) {
+        return;
+    }
+    duo_ext_inited = true;
+#ifdef __ANDROID__
+    struct stat st {};
+    duo_depth_on =
+        (stat("/sdcard/Android/data/dev.igawa6.edenduo.rpduo/files/fg_depth_on", &st) == 0);
+    duo_depth_dump_on =
+        (stat("/sdcard/Android/data/dev.igawa6.edenduo.rpduo/files/fg_depth_dump_on", &st) == 0);
+    duo_gpu_time_on =
+        (stat("/sdcard/Android/data/dev.igawa6.edenduo.rpduo/files/fg_gpu_time_log_on", &st) == 0);
+#endif
+    const auto& dld = device.GetLogical();
+    if ((duo_depth_on || duo_depth_dump_on) && !depth_pack_pipe) {
+        const std::array bindings{
+            VkDescriptorSetLayoutBinding{0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1,
+                                         VK_SHADER_STAGE_COMPUTE_BIT, nullptr},
+            VkDescriptorSetLayoutBinding{1, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1,
+                                         VK_SHADER_STAGE_COMPUTE_BIT, nullptr},
+        };
+        depth_pack_dsl = dld.CreateDescriptorSetLayout({
+            .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+            .pNext = nullptr,
+            .flags = 0,
+            .bindingCount = static_cast<u32>(bindings.size()),
+            .pBindings = bindings.data(),
+        });
+        const VkPushConstantRange pcr{
+            .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT,
+            .offset = 0,
+            .size = 20,
+        };
+        const VkDescriptorSetLayout dsl_h = *depth_pack_dsl;
+        depth_pack_layout = dld.CreatePipelineLayout({
+            .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+            .pNext = nullptr,
+            .flags = 0,
+            .setLayoutCount = 1,
+            .pSetLayouts = &dsl_h,
+            .pushConstantRangeCount = 1,
+            .pPushConstantRanges = &pcr,
+        });
+        auto mod = dld.CreateShaderModule({
+            .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
+            .pNext = nullptr,
+            .flags = 0,
+            .codeSize = sizeof(DEPTH_PACK_SPV),
+            .pCode = DEPTH_PACK_SPV,
+        });
+        depth_pack_pipe = dld.CreateComputePipeline({
+            .sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
+            .pNext = nullptr,
+            .flags = 0,
+            .stage = {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+                      .pNext = nullptr,
+                      .flags = 0,
+                      .stage = VK_SHADER_STAGE_COMPUTE_BIT,
+                      .module = *mod,
+                      .pName = "main",
+                      .pSpecializationInfo = nullptr},
+            .layout = *depth_pack_layout,
+            .basePipelineHandle = VK_NULL_HANDLE,
+            .basePipelineIndex = 0,
+        });
+        const std::array psizes{
+            VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2},
+            VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 2},
+        };
+        depth_pack_pool = dld.CreateDescriptorPool({
+            .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+            .pNext = nullptr,
+            .flags = 0,
+            .maxSets = 2,
+            .poolSizeCount = static_cast<u32>(psizes.size()),
+            .pPoolSizes = psizes.data(),
+        });
+        auto sets = depth_pack_pool.Allocate({
+            .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+            .pNext = nullptr,
+            .descriptorPool = *depth_pack_pool,
+            .descriptorSetCount = 1,
+            .pSetLayouts = &dsl_h,
+        });
+        depth_pack_set = sets[0];
+        depth_pack_sampler = dld.CreateSampler({
+            .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
+            .pNext = nullptr,
+            .flags = 0,
+            .magFilter = VK_FILTER_NEAREST,
+            .minFilter = VK_FILTER_NEAREST,
+            .mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST,
+            .addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+            .addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+            .addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+            .mipLodBias = 0.0f,
+            .anisotropyEnable = VK_FALSE,
+            .maxAnisotropy = 1.0f,
+            .compareEnable = VK_FALSE,
+            .compareOp = VK_COMPARE_OP_ALWAYS,
+            .minLod = 0.0f,
+            .maxLod = 0.0f,
+            .borderColor = VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE,
+            .unnormalizedCoordinates = VK_FALSE,
+        });
+    }
+    if (duo_gpu_time_on && !gpu_ts_pool) {
+        if (device.GetDispatchLoader().vkGetDeviceProcAddr) {
+            pfn_write_ts = reinterpret_cast<PFN_vkCmdWriteTimestamp>(
+                device.GetDispatchLoader().vkGetDeviceProcAddr(*device.GetLogical(),
+                                                               "vkCmdWriteTimestamp"));
+        }
+        gpu_ts_pool = dld.CreateQueryPool({
+            .sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO,
+            .pNext = nullptr,
+            .flags = 0,
+            .queryType = VK_QUERY_TYPE_TIMESTAMP,
+            .queryCount = 4,
+            .pipelineStatistics = 0,
+        });
+    }
+}
+
+void FrameGen::PackDepthIntoInput(const Device& device, vk::CommandBuffer cmdbuf, LsfgImage& input,
+                                  VkImageView depth_view, std::array<f32, 4> depth_rect) {
+    if (!depth_pack_pipe || depth_pack_set == VK_NULL_HANDLE || depth_view == VK_NULL_HANDLE) {
+        return;
+    }
+    const VkDescriptorImageInfo di0{
+        .sampler = *depth_pack_sampler,
+        .imageView = depth_view,
+        .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+    };
+    const VkDescriptorImageInfo di1{
+        .sampler = VK_NULL_HANDLE,
+        .imageView = input.View(),
+        .imageLayout = VK_IMAGE_LAYOUT_GENERAL,
+    };
+    const std::array writes{
+        VkWriteDescriptorSet{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, depth_pack_set, 0, 0,
+                             1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, &di0, nullptr, nullptr},
+        VkWriteDescriptorSet{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, depth_pack_set, 1, 0,
+                             1, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, &di1, nullptr, nullptr},
+    };
+    device.GetLogical().UpdateDescriptorSets(writes, {});
+    const VkImageMemoryBarrier pre = MakeTransitionBarrier(
+        input.Handle(), VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_SHADER_READ_BIT,
+        VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, VK_IMAGE_LAYOUT_GENERAL,
+        VK_IMAGE_LAYOUT_GENERAL);
+    cmdbuf.PipelineBarrier(VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                           VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, {}, {}, pre);
+    cmdbuf.BindPipeline(VK_PIPELINE_BIND_POINT_COMPUTE, *depth_pack_pipe);
+    cmdbuf.BindDescriptorSets(VK_PIPELINE_BIND_POINT_COMPUTE, *depth_pack_layout, 0,
+                              depth_pack_set, {});
+    const std::array<f32, 5> pc{depth_rect[0], depth_rect[1], depth_rect[2], depth_rect[3], 0.0f};
+    cmdbuf.PushConstants(*depth_pack_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pc), pc.data());
+    const VkExtent2D ext = input.Extent();
+    cmdbuf.Dispatch((ext.width + 15u) / 16u, (ext.height + 15u) / 16u, 1u);
+    const VkImageMemoryBarrier post = MakeTransitionBarrier(
+        input.Handle(), VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
+        VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);
+    cmdbuf.PipelineBarrier(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                           VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, {}, {}, post);
+}
+
+void FrameGen::DumpDepthPair(u64 count, LsfgImage& input) {
+    const std::filesystem::path dir =
+        Common::FS::GetEdenPath(Common::FS::EdenPath::LosslessDir) / "fg_depth_dump";
+    if (!Common::FS::CreateDirs(dir)) {
+        return;
+    }
+    const VkExtent2D ext = input.Extent();
+    const VkDeviceSize size = static_cast<VkDeviceSize>(ext.width) * ext.height * COLOR_CHANNELS;
+    vk::Buffer buffer = CreateWrappedBuffer(memory_allocator, size, MemoryUsage::Download);
+    scheduler.RequestOutsideRenderPassOperationContext();
+    scheduler.Record([handle = input.Handle(), dst = *buffer, ext](vk::CommandBuffer cmdbuf) {
+        DownloadColorImage(cmdbuf, handle, dst, VkExtent3D{ext.width, ext.height, 1});
+    });
+    scheduler.Finish();
+    buffer.Invalidate();
+    const std::span<u8> mapped = buffer.Mapped();
+    const size_t n = static_cast<size_t>(ext.width) * ext.height;
+    if (mapped.size() < n * 4) {
+        return;
+    }
+    std::vector<u8> depth_gray(n);
+    u32 dmin = 255, dmax = 0, nz = 0;
+    u64 dsum = 0;
+    for (size_t i = 0; i < n; ++i) {
+        const u8 a = mapped[i * 4 + 3];
+        depth_gray[i] = a;
+        if (a > 0) {
+            ++nz;
+            dmin = std::min<u32>(dmin, a);
+            dmax = std::max<u32>(dmax, a);
+            dsum += a;
+        }
+    }
+    const std::string stem = "frame_" + std::to_string(count);
+    WriteColorPpm(dir / (stem + "_rgb.ppm"), ext, mapped, IsBlueFirst(input.Format()));
+    WriteGrayscalePgm(dir / (stem + "_depth.pgm"), ext, depth_gray);
+#ifdef __ANDROID__
+    __android_log_print(ANDROID_LOG_ERROR, "EdenFG",
+                        "FG_DEPTH frame=%llu ext=%ux%u min=%u max=%u mean=%.1f nonzero=%.1f%%",
+                        static_cast<unsigned long long>(count), ext.width, ext.height,
+                        nz ? dmin : 0u, dmax, nz ? static_cast<double>(dsum) / nz : 0.0,
+                        100.0 * static_cast<double>(nz) / static_cast<double>(n));
+#endif
+}
+
+void FrameGen::PollGpuTimestamps(const Device& device) {
+    if (!duo_gpu_time_on || !gpu_ts_pool || !gpu_ts_pending) {
+        return;
+    }
+    std::array<u64, 4> ts{};
+    const auto& dld = device.GetDispatchLoader();
+    if (!dld.vkGetQueryPoolResults) {
+        return;
+    }
+    const VkResult res = dld.vkGetQueryPoolResults(
+        *device.GetLogical(), *gpu_ts_pool, 0, 4, sizeof(ts), ts.data(), sizeof(u64),
+        VK_QUERY_RESULT_64_BIT);
+    if (res != VK_SUCCESS) {
+        return;
+    }
+    gpu_ts_pending = false;
+    const f64 period_ms = static_cast<f64>(device.GetPhysical().GetProperties().limits.timestampPeriod) * 1e-6;
+    if (ts[1] > ts[0]) {
+        gpu_ts_shared_sum_ms += static_cast<f64>(ts[1] - ts[0]) * period_ms;
+    }
+    if (ts[3] > ts[2]) {
+        gpu_ts_gen_sum_ms += static_cast<f64>(ts[3] - ts[2]) * period_ms;
+    }
+    ++gpu_ts_samples;
+#ifdef __ANDROID__
+    if (gpu_ts_samples >= 120) {
+        const f64 sm = gpu_ts_shared_sum_ms / gpu_ts_samples;
+        const f64 gm = gpu_ts_gen_sum_ms / gpu_ts_samples;
+        __android_log_print(ANDROID_LOG_ERROR, "EdenFG",
+                            "FG_GPUTIME n=%u shared=%.3fms gen=%.3fms total=%.3fms",
+                            gpu_ts_samples, sm, gm, sm + gm);
+        gpu_ts_samples = 0;
+        gpu_ts_shared_sum_ms = 0.0;
+        gpu_ts_gen_sum_ms = 0.0;
+    }
+#endif
+}
+
+u64 FrameGen::RecommendedHoldNs() const noexcept {
+    if (!generated || last_generations == 0) {
+        return 0;
+    }
+    const f32 iv_s = pacer.SmoothedInterval();
+    const f64 base_s = (iv_s >= 0.010f && iv_s <= 0.100f) ? static_cast<f64>(iv_s) : (1.0 / 30.0);
+    const f64 hold_s = base_s / static_cast<f64>(last_generations + 1);
+    return static_cast<u64>(std::clamp(hold_s * 1e9, 8'000'000.0, 34'000'000.0));
+}
+
 void FrameGen::Process(const Device& device, Frame* frame, VkFormat format,
-                       VkExtent2D guest_extent) {
+                       VkExtent2D guest_extent, VkImageView depth_view,
+                       std::array<f32, 4> depth_rect) {
     generated = false;
 
     if (!shaders) {
         shaders.emplace(device);
     }
+    InitDuoExtensions(device);
+    PollGpuTimestamps(device);
 
     if (unavailable || !Settings::values.frame_gen.GetValue()) {
         if (chain) {
@@ -281,14 +637,37 @@ void FrameGen::Process(const Device& device, Frame* frame, VkFormat format,
         stable_release_started = false;
     }
 
+    const bool is_duo_dll = VideoCore::FrameGen::IsDuoDropinDll();
+    const bool pack_depth =
+        depth_view != VK_NULL_HANDLE && ((duo_depth_on && is_duo_dll) || duo_depth_dump_on);
+    const bool want_gpu_ts = duo_gpu_time_on && gpu_ts_pool && !gpu_ts_pending && warm;
+
     scheduler.RequestOutsideRenderPassOperationContext();
-    scheduler.Record([this, source = *frame->image, extent, count,
-                      dispatch = warm](vk::CommandBuffer cmdbuf) {
+    scheduler.Record([this, &device, source = *frame->image, extent, count, dispatch = warm,
+                      pack_depth, depth_view, depth_rect, want_gpu_ts](vk::CommandBuffer cmdbuf) {
         CopyPresentedFrame(cmdbuf, source, chain->Input(count), extent);
+        if (pack_depth) {
+            PackDepthIntoInput(device, cmdbuf, chain->Input(count), depth_view, depth_rect);
+        }
+        if (want_gpu_ts && pfn_write_ts) {
+            cmdbuf.ResetQueryPool(*gpu_ts_pool, 0, 4);
+            pfn_write_ts(*cmdbuf, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, *gpu_ts_pool, 0);
+        }
         if (dispatch) {
             chain->DispatchShared(cmdbuf, count);
         }
+        if (want_gpu_ts && pfn_write_ts) {
+            pfn_write_ts(*cmdbuf, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, *gpu_ts_pool, 1);
+        }
     });
+    if (want_gpu_ts) {
+        gpu_ts_pending = true;
+    }
+
+    if (duo_depth_dump_on && pack_depth && count >= 30 && duo_depth_dumped < 10) {
+        DumpDepthPair(count, chain->Input(count));
+        ++duo_depth_dumped;
+    }
 
     const bool dump_requested = generated && Settings::values.frame_gen_dump_flow.GetValue();
     if (!dump_requested) {
@@ -345,12 +724,19 @@ void FrameGen::GenerateInto(const Device& device, Frame* destination, size_t gen
     chain->SetTarget(device, last_generations, generation, destination->index,
                      *destination->storage_view);
 
+    const bool want_gen_ts = duo_gpu_time_on && gpu_ts_pool && gpu_ts_pending && generation == 0;
     scheduler.RequestOutsideRenderPassOperationContext();
-    scheduler.Record([this, count = last_count, generation_count = last_generations, generation,
-                      target = destination->index, image = *destination->image,
-                      extent](vk::CommandBuffer cmdbuf) {
+    scheduler.Record([this, count = last_count, generation_count = last_generations,
+                      generation, target = destination->index, image = *destination->image, extent,
+                      want_gen_ts](vk::CommandBuffer cmdbuf) {
+        if (want_gen_ts && pfn_write_ts) {
+            pfn_write_ts(*cmdbuf, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, *gpu_ts_pool, 2);
+        }
         chain->DispatchGeneration(cmdbuf, count, generation_count, generation, target, image,
                                   extent);
+        if (want_gen_ts && pfn_write_ts) {
+            pfn_write_ts(*cmdbuf, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, *gpu_ts_pool, 3);
+        }
     });
 }
 
@@ -360,7 +746,8 @@ void FrameGen::Rebuild(const Device& device, VkExtent2D extent, VkFormat format,
 
     built_flow_scale = flow_scale;
 
-    chain.emplace(device, memory_allocator, *shaders, extent, format, built_flow_scale);
+    const bool depth_valid = duo_depth_on && VideoCore::FrameGen::IsDuoDropinDll();
+    chain.emplace(device, memory_allocator, *shaders, extent, format, built_flow_scale, depth_valid);
     built_extent = extent;
     built_format = format;
     frame_count = 0;

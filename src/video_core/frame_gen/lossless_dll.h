@@ -54,6 +54,8 @@ constexpr u32 NATIVE_FP16_OFFSET = 49;
 
 [[nodiscard]] LosslessStatus LoadShaderModules(ShaderModules& out_modules);
 
+[[nodiscard]] bool IsDuoDropinDll();
+
 bool RemoveInstalledLosslessDll();
 
 } // namespace VideoCore::FrameGen

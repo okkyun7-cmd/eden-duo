@@ -635,6 +635,132 @@ void RasterizerVulkan::Clear(u32 layer_count) {
         const u64 cur_zeta_addr = regs.zeta_enable ? regs.zeta.Address() : 0ULL;
         if (use_stencil) {
             if (regs.clear_stencil != 0) {
+                if (fg_depth_capture_enabled && framebuffer->HasAspectDepthBit() &&
+                    render_area.width >= 640 && render_area.height >= 360) {
+                    VkImage src_depth = VK_NULL_HANDLE;
+                    for (u32 i = 0; i < framebuffer->NumImages(); ++i) {
+                        if ((framebuffer->ImageRanges()[i].aspectMask & VK_IMAGE_ASPECT_DEPTH_BIT) != 0) {
+                            src_depth = framebuffer->Images()[i];
+                            break;
+                        }
+                    }
+                    if (src_depth != VK_NULL_HANDLE) {
+                        if (!skyrim_depth_snap_image ||
+                            skyrim_depth_snap_extent.width != render_area.width ||
+                            skyrim_depth_snap_extent.height != render_area.height) {
+                            skyrim_depth_snap_extent = render_area;
+                            skyrim_depth_snap_image = memory_allocator.CreateImage({
+                                .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+                                .pNext = nullptr,
+                                .flags = 0,
+                                .imageType = VK_IMAGE_TYPE_2D,
+                                .format = VK_FORMAT_D24_UNORM_S8_UINT,
+                                .extent = {render_area.width, render_area.height, 1},
+                                .mipLevels = 1,
+                                .arrayLayers = 1,
+                                .samples = VK_SAMPLE_COUNT_1_BIT,
+                                .tiling = VK_IMAGE_TILING_OPTIMAL,
+                                .usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                                .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+                                .queueFamilyIndexCount = 0,
+                                .pQueueFamilyIndices = nullptr,
+                                .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+                            });
+                            skyrim_depth_snap_view = device.GetLogical().CreateImageView({
+                                .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+                                .pNext = nullptr,
+                                .flags = 0,
+                                .image = *skyrim_depth_snap_image,
+                                .viewType = VK_IMAGE_VIEW_TYPE_2D,
+                                .format = VK_FORMAT_D24_UNORM_S8_UINT,
+                                .components = {VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY,
+                                               VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY},
+                                .subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, 1},
+                            });
+                        }
+                        scheduler.RequestOutsideRenderPassOperationContext();
+                        scheduler.Record([src_depth, dst = *skyrim_depth_snap_image,
+                                          ext = render_area](vk::CommandBuffer cmdbuf) {
+                            const VkImageSubresourceRange ds_range{
+                                .aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT,
+                                .baseMipLevel = 0,
+                                .levelCount = 1,
+                                .baseArrayLayer = 0,
+                                .layerCount = 1,
+                            };
+                            const std::array pre{
+                                VkImageMemoryBarrier{
+                                    .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+                                    .pNext = nullptr,
+                                    .srcAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                                    .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT,
+                                    .oldLayout = VK_IMAGE_LAYOUT_GENERAL,
+                                    .newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                    .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                                    .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                                    .image = src_depth,
+                                    .subresourceRange = ds_range,
+                                },
+                                VkImageMemoryBarrier{
+                                    .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+                                    .pNext = nullptr,
+                                    .srcAccessMask = VK_ACCESS_SHADER_READ_BIT,
+                                    .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+                                    .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+                                    .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                                    .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                                    .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                                    .image = dst,
+                                    .subresourceRange = ds_range,
+                                },
+                            };
+                            cmdbuf.PipelineBarrier(
+                                VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                                VK_PIPELINE_STAGE_TRANSFER_BIT, {}, {}, {}, pre);
+                            const VkImageCopy region{
+                                .srcSubresource = {VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, 0, 0, 1},
+                                .srcOffset = {0, 0, 0},
+                                .dstSubresource = {VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, 0, 0, 1},
+                                .dstOffset = {0, 0, 0},
+                                .extent = {ext.width, ext.height, 1},
+                            };
+                            cmdbuf.CopyImage(src_depth, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                             dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, region);
+                            const std::array post{
+                                VkImageMemoryBarrier{
+                                    .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+                                    .pNext = nullptr,
+                                    .srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT,
+                                    .dstAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
+                                                     VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                                    .oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                    .newLayout = VK_IMAGE_LAYOUT_GENERAL,
+                                    .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                                    .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                                    .image = src_depth,
+                                    .subresourceRange = ds_range,
+                                },
+                                VkImageMemoryBarrier{
+                                    .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+                                    .pNext = nullptr,
+                                    .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+                                    .dstAccessMask = VK_ACCESS_SHADER_READ_BIT,
+                                    .oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                                    .newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                                    .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                                    .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                                    .image = dst,
+                                    .subresourceRange = ds_range,
+                                },
+                            };
+                            cmdbuf.PipelineBarrier(
+                                VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                                {}, {}, {}, post);
+                        });
+                        skyrim_depth_snap_ready = true;
+                    }
+                }
                 skyrim_stencil_dirty = true;
                 skyrim_dirty_zeta_addr = cur_zeta_addr;
                 ++skyrim_ds_clear_dirty_set_total;
@@ -1221,6 +1347,10 @@ void RasterizerVulkan::LoadDiskResources(u64 title_id, std::stop_token stop_load
         skyrim_clear_log_enabled =
             (stat("/sdcard/Android/data/dev.igawa6.edenduo.rpduo/files/skyrim_clear_log_on",
                   &st) == 0);
+        fg_depth_capture_enabled =
+            (stat("/sdcard/Android/data/dev.igawa6.edenduo.rpduo/files/fg_depth_on", &st) == 0) ||
+            (stat("/sdcard/Android/data/dev.igawa6.edenduo.rpduo/files/fg_depth_dump_on", &st) == 0);
+        skyrim_depth_snap_ready = false;
     }
 #endif
     buffer_cache.SetTitleId(title_id);

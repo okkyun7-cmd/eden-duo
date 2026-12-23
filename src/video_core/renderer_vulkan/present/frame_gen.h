@@ -23,17 +23,26 @@ public:
     explicit FrameGen(MemoryAllocator& memory_allocator, Scheduler& scheduler);
     ~FrameGen();
 
-    void Process(const Device& device, Frame* frame, VkFormat format, VkExtent2D guest_extent);
+    void Process(const Device& device, Frame* frame, VkFormat format, VkExtent2D guest_extent,
+                 VkImageView depth_view = VK_NULL_HANDLE,
+                 std::array<f32, 4> depth_rect = {0.0f, 0.0f, 1.0f, 1.0f});
 
     [[nodiscard]] size_t WantedGenerations(size_t capacity);
 
     [[nodiscard]] size_t GeneratedFrameCount() const;
+
+    [[nodiscard]] u64 RecommendedHoldNs() const noexcept;
 
     void GenerateInto(const Device& device, Frame* destination, size_t generation,
                       VkFormat destination_format);
 
 private:
     void Rebuild(const Device& device, VkExtent2D extent, VkFormat format, f32 flow_scale);
+    void InitDuoExtensions(const Device& device);
+    void PackDepthIntoInput(const Device& device, vk::CommandBuffer cmdbuf, LsfgImage& input,
+                            VkImageView depth_view, std::array<f32, 4> depth_rect);
+    void DumpDepthPair(u64 count, LsfgImage& input);
+    void PollGpuTimestamps(const Device& device);
     void UpdateStableStickState();
     void DumpDebugImages(u64 count);
 
@@ -63,6 +72,24 @@ private:
     u64 stat_frames{};
     u64 stat_fallbacks{};
     f64 stat_stick_sum{};
+
+    bool duo_ext_inited{};
+    bool duo_depth_on{};
+    bool duo_depth_dump_on{};
+    bool duo_gpu_time_on{};
+    u32 duo_depth_dumped{};
+    vk::DescriptorSetLayout depth_pack_dsl;
+    vk::PipelineLayout depth_pack_layout;
+    vk::Pipeline depth_pack_pipe;
+    vk::DescriptorPool depth_pack_pool;
+    vk::Sampler depth_pack_sampler;
+    VkDescriptorSet depth_pack_set{VK_NULL_HANDLE};
+    vk::QueryPool gpu_ts_pool;
+    PFN_vkCmdWriteTimestamp pfn_write_ts{};
+    bool gpu_ts_pending{};
+    u32 gpu_ts_samples{};
+    f64 gpu_ts_shared_sum_ms{};
+    f64 gpu_ts_gen_sum_ms{};
 };
 
 } // namespace Vulkan
