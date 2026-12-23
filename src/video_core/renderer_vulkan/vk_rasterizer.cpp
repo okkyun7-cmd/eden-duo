@@ -1358,6 +1358,7 @@ void RasterizerVulkan::LoadDiskResources(u64 title_id, std::stop_token stop_load
                   &st) == 0);
         fg_depth_capture_enabled =
             (stat("/sdcard/Android/data/dev.igawa6.edenduo.rpduo/files/fg_depth_on", &st) == 0) ||
+            (stat("/sdcard/Android/data/dev.igawa6.edenduo.rpduo/files/fg_depth_post_on", &st) == 0) ||
             (stat("/sdcard/Android/data/dev.igawa6.edenduo.rpduo/files/fg_depth_dump_on", &st) == 0);
         skyrim_depth_snap_ready = false;
     }

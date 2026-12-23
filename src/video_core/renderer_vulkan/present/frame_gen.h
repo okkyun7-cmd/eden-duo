@@ -76,15 +76,24 @@ private:
 
     bool duo_ext_inited{};
     bool duo_depth_on{};
+    bool duo_depth_post_on{};
     bool duo_depth_dump_on{};
+    bool duo_depth_valid_this_frame{};
     bool duo_gpu_time_on{};
     u32 duo_depth_dumped{};
+    u32 depth_pack_slot{};
+    u32 depth_post_slot{};
     vk::DescriptorSetLayout depth_pack_dsl;
     vk::PipelineLayout depth_pack_layout;
     vk::Pipeline depth_pack_pipe;
     vk::DescriptorPool depth_pack_pool;
     vk::Sampler depth_pack_sampler;
-    VkDescriptorSet depth_pack_set{VK_NULL_HANDLE};
+    std::array<VkDescriptorSet, 4> depth_pack_sets{};
+    vk::DescriptorSetLayout depth_post_dsl;
+    vk::PipelineLayout depth_post_layout;
+    vk::Pipeline depth_post_pipe;
+    vk::DescriptorPool depth_post_pool;
+    std::array<VkDescriptorSet, 8> depth_post_sets{};
     vk::QueryPool gpu_ts_pool;
     PFN_vkCmdWriteTimestamp pfn_write_ts{};
     bool gpu_ts_pending{};

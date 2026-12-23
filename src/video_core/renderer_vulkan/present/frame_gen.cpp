@@ -317,6 +317,139 @@ void CopyRealFrameToTarget(vk::CommandBuffer cmdbuf, VkImage source, VkImage des
 
 } // Anonymous namespace
 
+static const uint32_t DEPTH_POST_SPV[] = {
+    0x07230203u, 0x00010000u, 0x000d000au, 0x0000015du, 0x00000000u, 0x00020011u, 0x00000001u, 0x00020011u,
+    0x00000032u, 0x0006000bu, 0x00000001u, 0x4c534c47u, 0x6474732eu, 0x3035342eu, 0x00000000u, 0x0003000eu,
+    0x00000000u, 0x00000001u, 0x0006000fu, 0x00000005u, 0x00000004u, 0x6e69616du, 0x00000000u, 0x00000014u,
+    0x00060010u, 0x00000004u, 0x00000011u, 0x00000010u, 0x00000010u, 0x00000001u, 0x00040047u, 0x0000000du,
+    0x00000022u, 0x00000000u, 0x00040047u, 0x0000000du, 0x00000021u, 0x00000002u, 0x00040047u, 0x00000014u,
+    0x0000000bu, 0x0000001cu, 0x00040047u, 0x00000044u, 0x00000022u, 0x00000000u, 0x00040047u, 0x00000044u,
+    0x00000021u, 0x00000000u, 0x00040047u, 0x0000004au, 0x00000022u, 0x00000000u, 0x00040047u, 0x0000004au,
+    0x00000021u, 0x00000001u, 0x00040047u, 0x00000139u, 0x0000000bu, 0x00000019u, 0x00020013u, 0x00000002u,
+    0x00030021u, 0x00000003u, 0x00000002u, 0x00040015u, 0x00000006u, 0x00000020u, 0x00000001u, 0x00040017u,
+    0x00000007u, 0x00000006u, 0x00000002u, 0x00030016u, 0x0000000au, 0x00000020u, 0x00090019u, 0x0000000bu,
+    0x0000000au, 0x00000001u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000002u, 0x00000004u, 0x00040020u,
+    0x0000000cu, 0x00000000u, 0x0000000bu, 0x0004003bu, 0x0000000cu, 0x0000000du, 0x00000000u, 0x00040015u,
+    0x00000011u, 0x00000020u, 0x00000000u, 0x00040017u, 0x00000012u, 0x00000011u, 0x00000003u, 0x00040020u,
+    0x00000013u, 0x00000001u, 0x00000012u, 0x0004003bu, 0x00000013u, 0x00000014u, 0x00000001u, 0x00040017u,
+    0x00000015u, 0x00000011u, 0x00000002u, 0x00020014u, 0x00000019u, 0x0004002bu, 0x00000011u, 0x0000001au,
+    0x00000000u, 0x0004002bu, 0x00000011u, 0x00000024u, 0x00000001u, 0x00040017u, 0x0000002eu, 0x0000000au,
+    0x00000002u, 0x0004002bu, 0x0000000au, 0x00000031u, 0x3f800000u, 0x0004002bu, 0x0000000au, 0x00000039u,
+    0x3f000000u, 0x00040017u, 0x0000003eu, 0x0000000au, 0x00000004u, 0x00090019u, 0x00000041u, 0x0000000au,
+    0x00000001u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000001u, 0x00000000u, 0x0003001bu, 0x00000042u,
+    0x00000041u, 0x00040020u, 0x00000043u, 0x00000000u, 0x00000042u, 0x0004003bu, 0x00000043u, 0x00000044u,
+    0x00000000u, 0x0004002bu, 0x0000000au, 0x00000047u, 0x00000000u, 0x0004003bu, 0x00000043u, 0x0000004au,
+    0x00000000u, 0x0004002bu, 0x0000000au, 0x00000052u, 0x3ba3d70au, 0x0004002bu, 0x0000000au, 0x00000064u,
+    0x3d23d70au, 0x00040017u, 0x0000006au, 0x0000000au, 0x00000003u, 0x0004002bu, 0x0000000au, 0x0000007cu,
+    0x3e109091u, 0x0004002bu, 0x0000000au, 0x00000082u, 0x40400000u, 0x0004002bu, 0x0000000au, 0x0000011bu,
+    0x3eaaaaabu, 0x0006002cu, 0x0000006au, 0x0000011cu, 0x0000011bu, 0x0000011bu, 0x0000011bu, 0x0004002bu,
+    0x0000000au, 0x00000120u, 0x3d008081u, 0x0004002bu, 0x0000000au, 0x00000126u, 0x3a83126fu, 0x0004002bu,
+    0x00000011u, 0x00000138u, 0x00000010u, 0x0006002cu, 0x00000012u, 0x00000139u, 0x00000138u, 0x00000138u,
+    0x00000024u, 0x0005002cu, 0x0000002eu, 0x0000015au, 0x00000031u, 0x00000031u, 0x0005002cu, 0x0000002eu,
+    0x0000015bu, 0x00000039u, 0x00000039u, 0x0004002bu, 0x0000000au, 0x0000015cu, 0x417effffu, 0x00050036u,
+    0x00000002u, 0x00000004u, 0x00000000u, 0x00000003u, 0x000200f8u, 0x00000005u, 0x000300f7u, 0x0000013au,
+    0x00000000u, 0x000300fbu, 0x0000001au, 0x0000013bu, 0x000200f8u, 0x0000013bu, 0x0004003du, 0x0000000bu,
+    0x0000000eu, 0x0000000du, 0x00040068u, 0x00000007u, 0x0000000fu, 0x0000000eu, 0x0004003du, 0x00000012u,
+    0x00000016u, 0x00000014u, 0x0007004fu, 0x00000015u, 0x00000017u, 0x00000016u, 0x00000016u, 0x00000000u,
+    0x00000001u, 0x0004007cu, 0x00000007u, 0x00000018u, 0x00000017u, 0x00050051u, 0x00000006u, 0x0000001du,
+    0x00000018u, 0x00000000u, 0x00050051u, 0x00000006u, 0x0000001fu, 0x0000000fu, 0x00000000u, 0x000500afu,
+    0x00000019u, 0x00000020u, 0x0000001du, 0x0000001fu, 0x000400a8u, 0x00000019u, 0x00000021u, 0x00000020u,
+    0x000300f7u, 0x00000023u, 0x00000000u, 0x000400fau, 0x00000021u, 0x00000022u, 0x00000023u, 0x000200f8u,
+    0x00000022u, 0x00050051u, 0x00000006u, 0x00000026u, 0x00000018u, 0x00000001u, 0x00050051u, 0x00000006u,
+    0x00000028u, 0x0000000fu, 0x00000001u, 0x000500afu, 0x00000019u, 0x00000029u, 0x00000026u, 0x00000028u,
+    0x000200f9u, 0x00000023u, 0x000200f8u, 0x00000023u, 0x000700f5u, 0x00000019u, 0x0000002au, 0x00000020u,
+    0x0000013bu, 0x00000029u, 0x00000022u, 0x000300f7u, 0x0000002cu, 0x00000000u, 0x000400fau, 0x0000002au,
+    0x0000002bu, 0x0000002cu, 0x000200f8u, 0x0000002bu, 0x000200f9u, 0x0000013au, 0x000200f8u, 0x0000002cu,
+    0x0004006fu, 0x0000002eu, 0x00000033u, 0x0000000fu, 0x00050088u, 0x0000002eu, 0x00000035u, 0x0000015au,
+    0x00000033u, 0x0004006fu, 0x0000002eu, 0x00000038u, 0x00000018u, 0x00050081u, 0x0000002eu, 0x0000003bu,
+    0x00000038u, 0x0000015bu, 0x00050085u, 0x0000002eu, 0x0000003du, 0x0000003bu, 0x00000035u, 0x0004003du,
+    0x00000042u, 0x00000045u, 0x00000044u, 0x00070058u, 0x0000003eu, 0x00000048u, 0x00000045u, 0x0000003du,
+    0x00000002u, 0x00000047u, 0x0004003du, 0x00000042u, 0x0000004bu, 0x0000004au, 0x00070058u, 0x0000003eu,
+    0x0000004du, 0x0000004bu, 0x0000003du, 0x00000002u, 0x00000047u, 0x00050051u, 0x0000000au, 0x00000051u,
+    0x00000048u, 0x00000003u, 0x000500b8u, 0x00000019u, 0x00000053u, 0x00000051u, 0x00000052u, 0x000400a8u,
+    0x00000019u, 0x00000054u, 0x00000053u, 0x000300f7u, 0x00000056u, 0x00000000u, 0x000400fau, 0x00000054u,
+    0x00000055u, 0x00000056u, 0x000200f8u, 0x00000055u, 0x00050051u, 0x0000000au, 0x00000058u, 0x0000004du,
+    0x00000003u, 0x000500b8u, 0x00000019u, 0x00000059u, 0x00000058u, 0x00000052u, 0x000200f9u, 0x00000056u,
+    0x000200f8u, 0x00000056u, 0x000700f5u, 0x00000019u, 0x0000005au, 0x00000053u, 0x0000002cu, 0x00000059u,
+    0x00000055u, 0x000400a8u, 0x00000019u, 0x0000005bu, 0x0000005au, 0x000300f7u, 0x0000005du, 0x00000000u,
+    0x000400fau, 0x0000005bu, 0x0000005cu, 0x0000005du, 0x000200f8u, 0x0000005cu, 0x00050051u, 0x0000000au,
+    0x00000061u, 0x0000004du, 0x00000003u, 0x00050083u, 0x0000000au, 0x00000062u, 0x00000051u, 0x00000061u,
+    0x0006000cu, 0x0000000au, 0x00000063u, 0x00000001u, 0x00000004u, 0x00000062u, 0x000500beu, 0x00000019u,
+    0x00000065u, 0x00000063u, 0x00000064u, 0x000200f9u, 0x0000005du, 0x000200f8u, 0x0000005du, 0x000700f5u,
+    0x00000019u, 0x00000066u, 0x0000005au, 0x00000056u, 0x00000065u, 0x0000005cu, 0x000300f7u, 0x00000068u,
+    0x00000000u, 0x000400fau, 0x00000066u, 0x00000067u, 0x00000068u, 0x000200f8u, 0x00000067u, 0x000200f9u,
+    0x0000013au, 0x000200f8u, 0x00000068u, 0x0008004fu, 0x0000006au, 0x0000006eu, 0x00000048u, 0x00000048u,
+    0x00000000u, 0x00000001u, 0x00000002u, 0x0008004fu, 0x0000006au, 0x00000070u, 0x0000004du, 0x0000004du,
+    0x00000000u, 0x00000001u, 0x00000002u, 0x00050083u, 0x0000006au, 0x00000071u, 0x0000006eu, 0x00000070u,
+    0x0006000cu, 0x0000006au, 0x00000072u, 0x00000001u, 0x00000004u, 0x00000071u, 0x00050051u, 0x0000000au,
+    0x00000074u, 0x00000072u, 0x00000000u, 0x00050051u, 0x0000000au, 0x00000076u, 0x00000072u, 0x00000001u,
+    0x00050081u, 0x0000000au, 0x00000077u, 0x00000074u, 0x00000076u, 0x00050051u, 0x0000000au, 0x0000007au,
+    0x00000072u, 0x00000002u, 0x00050081u, 0x0000000au, 0x0000007bu, 0x00000077u, 0x0000007au, 0x000500beu,
+    0x00000019u, 0x0000007du, 0x0000007bu, 0x0000007cu, 0x000300f7u, 0x0000007fu, 0x00000000u, 0x000400fau,
+    0x0000007du, 0x0000007eu, 0x0000007fu, 0x000200f8u, 0x0000007eu, 0x000200f9u, 0x0000013au, 0x000200f8u,
+    0x0000007fu, 0x0005008eu, 0x0000002eu, 0x00000084u, 0x00000035u, 0x00000082u, 0x00050051u, 0x0000000au,
+    0x00000089u, 0x00000084u, 0x00000000u, 0x0004007fu, 0x0000000au, 0x0000008au, 0x00000089u, 0x00050050u,
+    0x0000002eu, 0x0000008bu, 0x0000008au, 0x00000047u, 0x0008000cu, 0x0000002eu, 0x0000008cu, 0x00000001u,
+    0x00000032u, 0x0000003bu, 0x00000035u, 0x0000008bu, 0x00070058u, 0x0000003eu, 0x0000008du, 0x00000045u,
+    0x0000008cu, 0x00000002u, 0x00000047u, 0x00050051u, 0x0000000au, 0x0000008eu, 0x0000008du, 0x00000003u,
+    0x00050050u, 0x0000002eu, 0x00000094u, 0x00000089u, 0x00000047u, 0x0008000cu, 0x0000002eu, 0x00000095u,
+    0x00000001u, 0x00000032u, 0x0000003bu, 0x00000035u, 0x00000094u, 0x00070058u, 0x0000003eu, 0x00000096u,
+    0x00000045u, 0x00000095u, 0x00000002u, 0x00000047u, 0x00050051u, 0x0000000au, 0x00000097u, 0x00000096u,
+    0x00000003u, 0x00050051u, 0x0000000au, 0x0000009cu, 0x00000084u, 0x00000001u, 0x0004007fu, 0x0000000au,
+    0x0000009du, 0x0000009cu, 0x00050050u, 0x0000002eu, 0x0000009eu, 0x00000047u, 0x0000009du, 0x0008000cu,
+    0x0000002eu, 0x0000009fu, 0x00000001u, 0x00000032u, 0x0000003bu, 0x00000035u, 0x0000009eu, 0x00070058u,
+    0x0000003eu, 0x000000a0u, 0x00000045u, 0x0000009fu, 0x00000002u, 0x00000047u, 0x00050051u, 0x0000000au,
+    0x000000a1u, 0x000000a0u, 0x00000003u, 0x00050050u, 0x0000002eu, 0x000000a7u, 0x00000047u, 0x0000009cu,
+    0x0008000cu, 0x0000002eu, 0x000000a8u, 0x00000001u, 0x00000032u, 0x0000003bu, 0x00000035u, 0x000000a7u,
+    0x00070058u, 0x0000003eu, 0x000000a9u, 0x00000045u, 0x000000a8u, 0x00000002u, 0x00000047u, 0x00050051u,
+    0x0000000au, 0x000000aau, 0x000000a9u, 0x00000003u, 0x00050050u, 0x0000002eu, 0x000000b4u, 0x0000008au,
+    0x0000009du, 0x0008000cu, 0x0000002eu, 0x000000b5u, 0x00000001u, 0x00000032u, 0x0000003bu, 0x00000035u,
+    0x000000b4u, 0x00070058u, 0x0000003eu, 0x000000b6u, 0x00000045u, 0x000000b5u, 0x00000002u, 0x00000047u,
+    0x00050051u, 0x0000000au, 0x000000b7u, 0x000000b6u, 0x00000003u, 0x00050050u, 0x0000002eu, 0x000000c0u,
+    0x00000089u, 0x0000009du, 0x0008000cu, 0x0000002eu, 0x000000c1u, 0x00000001u, 0x00000032u, 0x0000003bu,
+    0x00000035u, 0x000000c0u, 0x00070058u, 0x0000003eu, 0x000000c2u, 0x00000045u, 0x000000c1u, 0x00000002u,
+    0x00000047u, 0x00050051u, 0x0000000au, 0x000000c3u, 0x000000c2u, 0x00000003u, 0x00050050u, 0x0000002eu,
+    0x000000ccu, 0x0000008au, 0x0000009cu, 0x0008000cu, 0x0000002eu, 0x000000cdu, 0x00000001u, 0x00000032u,
+    0x0000003bu, 0x00000035u, 0x000000ccu, 0x00070058u, 0x0000003eu, 0x000000ceu, 0x00000045u, 0x000000cdu,
+    0x00000002u, 0x00000047u, 0x00050051u, 0x0000000au, 0x000000cfu, 0x000000ceu, 0x00000003u, 0x0008000cu,
+    0x0000002eu, 0x000000d8u, 0x00000001u, 0x00000032u, 0x0000003bu, 0x00000035u, 0x00000084u, 0x00070058u,
+    0x0000003eu, 0x000000d9u, 0x00000045u, 0x000000d8u, 0x00000002u, 0x00000047u, 0x00050051u, 0x0000000au,
+    0x000000dau, 0x000000d9u, 0x00000003u, 0x0007000cu, 0x0000000au, 0x000000deu, 0x00000001u, 0x00000028u,
+    0x0000008eu, 0x00000097u, 0x0007000cu, 0x0000000au, 0x000000e1u, 0x00000001u, 0x00000028u, 0x000000a1u,
+    0x000000aau, 0x0007000cu, 0x0000000au, 0x000000e2u, 0x00000001u, 0x00000028u, 0x000000deu, 0x000000e1u,
+    0x0007000cu, 0x0000000au, 0x000000e5u, 0x00000001u, 0x00000028u, 0x000000b7u, 0x000000c3u, 0x0007000cu,
+    0x0000000au, 0x000000e8u, 0x00000001u, 0x00000028u, 0x000000cfu, 0x000000dau, 0x0007000cu, 0x0000000au,
+    0x000000e9u, 0x00000001u, 0x00000028u, 0x000000e5u, 0x000000e8u, 0x0007000cu, 0x0000000au, 0x000000eau,
+    0x00000001u, 0x00000028u, 0x000000e2u, 0x000000e9u, 0x0007000cu, 0x0000000au, 0x000000eeu, 0x00000001u,
+    0x00000025u, 0x0000008eu, 0x00000097u, 0x0007000cu, 0x0000000au, 0x000000f1u, 0x00000001u, 0x00000025u,
+    0x000000a1u, 0x000000aau, 0x0007000cu, 0x0000000au, 0x000000f2u, 0x00000001u, 0x00000025u, 0x000000eeu,
+    0x000000f1u, 0x0007000cu, 0x0000000au, 0x000000f5u, 0x00000001u, 0x00000025u, 0x000000b7u, 0x000000c3u,
+    0x0007000cu, 0x0000000au, 0x000000f8u, 0x00000001u, 0x00000025u, 0x000000cfu, 0x000000dau, 0x0007000cu,
+    0x0000000au, 0x000000f9u, 0x00000001u, 0x00000025u, 0x000000f5u, 0x000000f8u, 0x0007000cu, 0x0000000au,
+    0x000000fau, 0x00000001u, 0x00000025u, 0x000000f2u, 0x000000f9u, 0x00050083u, 0x0000000au, 0x000000ffu,
+    0x000000eau, 0x00000051u, 0x00050083u, 0x0000000au, 0x00000103u, 0x00000051u, 0x000000fau, 0x0007000cu,
+    0x0000000au, 0x00000104u, 0x00000001u, 0x00000028u, 0x000000ffu, 0x00000103u, 0x000500bcu, 0x00000019u,
+    0x00000106u, 0x00000104u, 0x00000064u, 0x000300f7u, 0x00000108u, 0x00000000u, 0x000400fau, 0x00000106u,
+    0x00000107u, 0x00000108u, 0x000200f8u, 0x00000107u, 0x000200f9u, 0x0000013au, 0x000200f8u, 0x00000108u,
+    0x0004003du, 0x0000000bu, 0x0000010bu, 0x0000000du, 0x00050062u, 0x0000003eu, 0x0000010du, 0x0000010bu,
+    0x00000018u, 0x00050081u, 0x0000006au, 0x00000113u, 0x0000006eu, 0x00000070u, 0x0005008eu, 0x0000006au,
+    0x00000114u, 0x00000113u, 0x00000039u, 0x0008004fu, 0x0000006au, 0x00000117u, 0x0000010du, 0x0000010du,
+    0x00000000u, 0x00000001u, 0x00000002u, 0x00050083u, 0x0000006au, 0x00000119u, 0x00000117u, 0x00000114u,
+    0x0006000cu, 0x0000006au, 0x0000011au, 0x00000001u, 0x00000004u, 0x00000119u, 0x00050094u, 0x0000000au,
+    0x0000011du, 0x0000011au, 0x0000011cu, 0x00050083u, 0x0000000au, 0x00000121u, 0x0000011du, 0x00000120u,
+    0x00050085u, 0x0000000au, 0x00000123u, 0x00000121u, 0x0000015cu, 0x0008000cu, 0x0000000au, 0x00000124u,
+    0x00000001u, 0x0000002bu, 0x00000123u, 0x00000047u, 0x00000031u, 0x000500bau, 0x00000019u, 0x00000127u,
+    0x00000124u, 0x00000126u, 0x000300f7u, 0x00000129u, 0x00000000u, 0x000400fau, 0x00000127u, 0x00000128u,
+    0x00000129u, 0x000200f8u, 0x00000128u, 0x0004003du, 0x0000000bu, 0x0000012au, 0x0000000du, 0x00060050u,
+    0x0000006au, 0x00000130u, 0x00000124u, 0x00000124u, 0x00000124u, 0x0008000cu, 0x0000006au, 0x00000131u,
+    0x00000001u, 0x0000002eu, 0x00000117u, 0x00000114u, 0x00000130u, 0x00050051u, 0x0000000au, 0x00000133u,
+    0x0000010du, 0x00000003u, 0x00050051u, 0x0000000au, 0x00000134u, 0x00000131u, 0x00000000u, 0x00050051u,
+    0x0000000au, 0x00000135u, 0x00000131u, 0x00000001u, 0x00050051u, 0x0000000au, 0x00000136u, 0x00000131u,
+    0x00000002u, 0x00070050u, 0x0000003eu, 0x00000137u, 0x00000134u, 0x00000135u, 0x00000136u, 0x00000133u,
+    0x00040063u, 0x0000012au, 0x00000018u, 0x00000137u, 0x000200f9u, 0x00000129u, 0x000200f8u, 0x00000129u,
+    0x000200f9u, 0x0000013au, 0x000200f8u, 0x0000013au, 0x000100fdu, 0x00010038u,
+};
+
 FrameGen::FrameGen(MemoryAllocator& memory_allocator_, Scheduler& scheduler_)
     : memory_allocator{memory_allocator_}, scheduler{scheduler_} {}
 
@@ -331,13 +464,15 @@ void FrameGen::InitDuoExtensions(const Device& device) {
     struct stat st {};
     duo_depth_on =
         (stat("/sdcard/Android/data/dev.igawa6.edenduo.rpduo/files/fg_depth_on", &st) == 0);
+    duo_depth_post_on =
+        (stat("/sdcard/Android/data/dev.igawa6.edenduo.rpduo/files/fg_depth_post_on", &st) == 0);
     duo_depth_dump_on =
         (stat("/sdcard/Android/data/dev.igawa6.edenduo.rpduo/files/fg_depth_dump_on", &st) == 0);
     duo_gpu_time_on =
         (stat("/sdcard/Android/data/dev.igawa6.edenduo.rpduo/files/fg_gpu_time_log_on", &st) == 0);
 #endif
     const auto& dld = device.GetLogical();
-    if ((duo_depth_on || duo_depth_dump_on) && !depth_pack_pipe) {
+    if ((duo_depth_on || duo_depth_post_on || duo_depth_dump_on) && !depth_pack_pipe) {
         const std::array bindings{
             VkDescriptorSetLayoutBinding{0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1,
                                          VK_SHADER_STAGE_COMPUTE_BIT, nullptr},
@@ -389,25 +524,28 @@ void FrameGen::InitDuoExtensions(const Device& device) {
             .basePipelineIndex = 0,
         });
         const std::array psizes{
-            VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2},
-            VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 2},
+            VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4},
+            VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 4},
         };
         depth_pack_pool = dld.CreateDescriptorPool({
             .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
             .pNext = nullptr,
             .flags = 0,
-            .maxSets = 2,
+            .maxSets = 4,
             .poolSizeCount = static_cast<u32>(psizes.size()),
             .pPoolSizes = psizes.data(),
         });
+        const std::array<VkDescriptorSetLayout, 4> dsls{dsl_h, dsl_h, dsl_h, dsl_h};
         auto sets = depth_pack_pool.Allocate({
             .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
             .pNext = nullptr,
             .descriptorPool = *depth_pack_pool,
-            .descriptorSetCount = 1,
-            .pSetLayouts = &dsl_h,
+            .descriptorSetCount = 4,
+            .pSetLayouts = dsls.data(),
         });
-        depth_pack_set = sets[0];
+        for (size_t i = 0; i < 4; ++i) {
+            depth_pack_sets[i] = sets[i];
+        }
         depth_pack_sampler = dld.CreateSampler({
             .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
             .pNext = nullptr,
@@ -429,6 +567,79 @@ void FrameGen::InitDuoExtensions(const Device& device) {
             .unnormalizedCoordinates = VK_FALSE,
         });
     }
+    if (duo_depth_post_on && !depth_post_pipe) {
+        const std::array pbindings{
+            VkDescriptorSetLayoutBinding{0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1,
+                                         VK_SHADER_STAGE_COMPUTE_BIT, nullptr},
+            VkDescriptorSetLayoutBinding{1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1,
+                                         VK_SHADER_STAGE_COMPUTE_BIT, nullptr},
+            VkDescriptorSetLayoutBinding{2, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1,
+                                         VK_SHADER_STAGE_COMPUTE_BIT, nullptr},
+        };
+        depth_post_dsl = dld.CreateDescriptorSetLayout({
+            .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+            .pNext = nullptr,
+            .flags = 0,
+            .bindingCount = static_cast<u32>(pbindings.size()),
+            .pBindings = pbindings.data(),
+        });
+        const VkDescriptorSetLayout pdsl_h = *depth_post_dsl;
+        depth_post_layout = dld.CreatePipelineLayout({
+            .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+            .pNext = nullptr,
+            .flags = 0,
+            .setLayoutCount = 1,
+            .pSetLayouts = &pdsl_h,
+            .pushConstantRangeCount = 0,
+            .pPushConstantRanges = nullptr,
+        });
+        auto pmod = dld.CreateShaderModule({
+            .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
+            .pNext = nullptr,
+            .flags = 0,
+            .codeSize = sizeof(DEPTH_POST_SPV),
+            .pCode = DEPTH_POST_SPV,
+        });
+        depth_post_pipe = dld.CreateComputePipeline({
+            .sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
+            .pNext = nullptr,
+            .flags = 0,
+            .stage = {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+                      .pNext = nullptr,
+                      .flags = 0,
+                      .stage = VK_SHADER_STAGE_COMPUTE_BIT,
+                      .module = *pmod,
+                      .pName = "main",
+                      .pSpecializationInfo = nullptr},
+            .layout = *depth_post_layout,
+            .basePipelineHandle = VK_NULL_HANDLE,
+            .basePipelineIndex = 0,
+        });
+        const std::array ppsizes{
+            VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 16},
+            VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 8},
+        };
+        depth_post_pool = dld.CreateDescriptorPool({
+            .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+            .pNext = nullptr,
+            .flags = 0,
+            .maxSets = 8,
+            .poolSizeCount = static_cast<u32>(ppsizes.size()),
+            .pPoolSizes = ppsizes.data(),
+        });
+        const std::array<VkDescriptorSetLayout, 8> pdsls{
+            pdsl_h, pdsl_h, pdsl_h, pdsl_h, pdsl_h, pdsl_h, pdsl_h, pdsl_h};
+        auto psets = depth_post_pool.Allocate({
+            .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+            .pNext = nullptr,
+            .descriptorPool = *depth_post_pool,
+            .descriptorSetCount = 8,
+            .pSetLayouts = pdsls.data(),
+        });
+        for (size_t i = 0; i < 8; ++i) {
+            depth_post_sets[i] = psets[i];
+        }
+    }
     if (duo_gpu_time_on && !gpu_ts_pool) {
         if (device.GetDispatchLoader().vkGetDeviceProcAddr) {
             pfn_write_ts = reinterpret_cast<PFN_vkCmdWriteTimestamp>(
@@ -448,7 +659,8 @@ void FrameGen::InitDuoExtensions(const Device& device) {
 
 void FrameGen::PackDepthIntoInput(const Device& device, vk::CommandBuffer cmdbuf, LsfgImage& input,
                                   VkImageView depth_view, std::array<f32, 4> depth_rect) {
-    if (!depth_pack_pipe || depth_pack_set == VK_NULL_HANDLE || depth_view == VK_NULL_HANDLE) {
+    const VkDescriptorSet dset = depth_pack_sets[depth_pack_slot++ % depth_pack_sets.size()];
+    if (!depth_pack_pipe || dset == VK_NULL_HANDLE || depth_view == VK_NULL_HANDLE) {
         return;
     }
     const VkDescriptorImageInfo di0{
@@ -462,9 +674,9 @@ void FrameGen::PackDepthIntoInput(const Device& device, vk::CommandBuffer cmdbuf
         .imageLayout = VK_IMAGE_LAYOUT_GENERAL,
     };
     const std::array writes{
-        VkWriteDescriptorSet{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, depth_pack_set, 0, 0,
+        VkWriteDescriptorSet{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, dset, 0, 0,
                              1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, &di0, nullptr, nullptr},
-        VkWriteDescriptorSet{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, depth_pack_set, 1, 0,
+        VkWriteDescriptorSet{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, dset, 1, 0,
                              1, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, &di1, nullptr, nullptr},
     };
     device.GetLogical().UpdateDescriptorSets(writes, {});
@@ -475,8 +687,7 @@ void FrameGen::PackDepthIntoInput(const Device& device, vk::CommandBuffer cmdbuf
     cmdbuf.PipelineBarrier(VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                            VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, {}, {}, pre);
     cmdbuf.BindPipeline(VK_PIPELINE_BIND_POINT_COMPUTE, *depth_pack_pipe);
-    cmdbuf.BindDescriptorSets(VK_PIPELINE_BIND_POINT_COMPUTE, *depth_pack_layout, 0,
-                              depth_pack_set, {});
+    cmdbuf.BindDescriptorSets(VK_PIPELINE_BIND_POINT_COMPUTE, *depth_pack_layout, 0, dset, {});
     const std::array<f32, 5> pc{depth_rect[0], depth_rect[1], depth_rect[2], depth_rect[3], 0.0f};
     cmdbuf.PushConstants(*depth_pack_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pc), pc.data());
     const VkExtent2D ext = input.Extent();
@@ -649,12 +860,13 @@ void FrameGen::Process(const Device& device, Frame* frame, VkFormat format,
                 duo_ext_inited = false;
                 InitDuoExtensions(device);
             }
-            unlink("/sdcard/Android/data/dev.igawa6.edenduo.rpduo/files/fg_depth_dump_now");
         }
     }
 #endif
     const bool pack_depth =
-        depth_view != VK_NULL_HANDLE && ((duo_depth_on && is_duo_dll) || duo_depth_dump_on);
+        depth_view != VK_NULL_HANDLE &&
+        ((duo_depth_on && is_duo_dll) || duo_depth_post_on || duo_depth_dump_on);
+    duo_depth_valid_this_frame = pack_depth;
     const bool want_gpu_ts = duo_gpu_time_on && gpu_ts_pool && !gpu_ts_pending && warm;
 
     scheduler.RequestOutsideRenderPassOperationContext();
@@ -684,6 +896,9 @@ void FrameGen::Process(const Device& device, Frame* frame, VkFormat format,
         ++duo_depth_dumped;
         if (duo_depth_dumped >= 10) {
             duo_depth_dump_on = false;
+#ifdef __ANDROID__
+            unlink("/sdcard/Android/data/dev.igawa6.edenduo.rpduo/files/fg_depth_dump_now");
+#endif
         }
     }
 
@@ -745,16 +960,69 @@ void FrameGen::GenerateInto(const Device& device, Frame* destination, size_t gen
     chain->SetTarget(device, last_generations, generation, destination->index,
                      *destination->storage_view);
 
+    const bool want_depth_post =
+        duo_depth_post_on && duo_depth_valid_this_frame && depth_post_pipe && last_count >= 1;
+    VkDescriptorSet post_dset = VK_NULL_HANDLE;
+    if (want_depth_post) {
+        post_dset = depth_post_sets[depth_post_slot++ % depth_post_sets.size()];
+        const VkDescriptorImageInfo pA{
+            .sampler = *depth_pack_sampler,
+            .imageView = chain->Input(last_count - 1).View(),
+            .imageLayout = VK_IMAGE_LAYOUT_GENERAL,
+        };
+        const VkDescriptorImageInfo pB{
+            .sampler = *depth_pack_sampler,
+            .imageView = chain->Input(last_count).View(),
+            .imageLayout = VK_IMAGE_LAYOUT_GENERAL,
+        };
+        const VkDescriptorImageInfo pO{
+            .sampler = VK_NULL_HANDLE,
+            .imageView = *destination->storage_view,
+            .imageLayout = VK_IMAGE_LAYOUT_GENERAL,
+        };
+        const std::array pwrites{
+            VkWriteDescriptorSet{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, post_dset, 0, 0,
+                                 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, &pA, nullptr,
+                                 nullptr},
+            VkWriteDescriptorSet{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, post_dset, 1, 0,
+                                 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, &pB, nullptr,
+                                 nullptr},
+            VkWriteDescriptorSet{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, post_dset, 2, 0,
+                                 1, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, &pO, nullptr, nullptr},
+        };
+        device.GetLogical().UpdateDescriptorSets(pwrites, {});
+    }
+
     const bool want_gen_ts = duo_gpu_time_on && gpu_ts_pool && gpu_ts_pending && generation == 0;
     scheduler.RequestOutsideRenderPassOperationContext();
     scheduler.Record([this, count = last_count, generation_count = last_generations,
                       generation, target = destination->index, image = *destination->image, extent,
-                      want_gen_ts](vk::CommandBuffer cmdbuf) {
+                      want_gen_ts, want_depth_post, post_dset](vk::CommandBuffer cmdbuf) {
         if (want_gen_ts && pfn_write_ts) {
             pfn_write_ts(*cmdbuf, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, *gpu_ts_pool, 2);
         }
         chain->DispatchGeneration(cmdbuf, count, generation_count, generation, target, image,
                                   extent);
+        if (want_depth_post && post_dset != VK_NULL_HANDLE) {
+            const VkImageMemoryBarrier pre_p = MakeTransitionBarrier(
+                image, VK_ACCESS_SHADER_WRITE_BIT,
+                VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, VK_IMAGE_LAYOUT_GENERAL,
+                VK_IMAGE_LAYOUT_GENERAL);
+            cmdbuf.PipelineBarrier(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                                   VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, {}, {}, pre_p);
+            cmdbuf.BindPipeline(VK_PIPELINE_BIND_POINT_COMPUTE, *depth_post_pipe);
+            cmdbuf.BindDescriptorSets(VK_PIPELINE_BIND_POINT_COMPUTE, *depth_post_layout, 0,
+                                      post_dset, {});
+            cmdbuf.Dispatch((extent.width + 15u) / 16u, (extent.height + 15u) / 16u, 1u);
+            const VkImageMemoryBarrier post_p = MakeTransitionBarrier(
+                image, VK_ACCESS_SHADER_WRITE_BIT,
+                VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT,
+                VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);
+            cmdbuf.PipelineBarrier(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                                   VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+                                       VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                   0, {}, {}, post_p);
+        }
         if (want_gen_ts && pfn_write_ts) {
             pfn_write_ts(*cmdbuf, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, *gpu_ts_pool, 3);
         }

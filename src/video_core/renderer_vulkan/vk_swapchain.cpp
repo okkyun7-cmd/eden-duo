@@ -240,16 +240,23 @@ void Swapchain::InitFgDisplayTiming() {
     fg_timing_inited = true;
     fg_last_desired_ns = 0;
     fg_last_actual_ns = 0;
-    fg_late_streak_start_ns = 0;
-    fg_late_win_n = fg_late_win_late = 0;
+    fg_auto_win_start_ns = 0;
+    fg_auto_win_sum_ns = 0;
+    fg_auto_win_n = fg_auto_win_late = fg_auto_win_b25 = 0;
+    fg_auto_good_start_ns = 0;
+    fg_auto_last_on_ns = 0;
+    fg_auto_recover_ns = 2'000'000'000ULL;
+    fg_timing_auto_off = false;
     fg_stat_n = fg_stat_b8 = fg_stat_b16 = fg_stat_b25 = fg_stat_late = 0;
     fg_stat_sum_ns = 0;
 #ifdef __ANDROID__
     struct stat st {};
     fg_timing_log_on =
         (stat("/sdcard/Android/data/dev.igawa6.edenduo.rpduo/files/fg_timing_log_on", &st) == 0);
-    fg_timing_disabled =
+    fg_timing_force_off =
         (stat("/sdcard/Android/data/dev.igawa6.edenduo.rpduo/files/fg_timing_off", &st) == 0);
+    fg_timing_force_on =
+        (stat("/sdcard/Android/data/dev.igawa6.edenduo.rpduo/files/fg_timing_on", &st) == 0);
 #endif
     if (!device.IsGoogleDisplayTimingEnabled()) {
         return;
@@ -280,53 +287,93 @@ void Swapchain::PollFgPastTimings() {
     if (pfn_get_past_timing(*device.GetLogical(), *swapchain, &n, pt) != VK_SUCCESS || n == 0) {
         return;
     }
+    const u64 now_ns = static_cast<u64>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now().time_since_epoch())
+            .count());
+    if (fg_auto_win_start_ns == 0) {
+        fg_auto_win_start_ns = now_ns;
+    }
     for (u32 i = 0; i < n; ++i) {
         const u64 act = pt[i].actualPresentTime;
         const u64 des = pt[i].desiredPresentTime;
         if (des > 0 && act > des + fg_refresh_ns) {
             ++fg_stat_late;
-            ++fg_late_win_late;
-        }
-        ++fg_late_win_n;
-        if (fg_late_win_n >= 30) {
-            const u64 now_ns = static_cast<u64>(
-                std::chrono::duration_cast<std::chrono::nanoseconds>(
-                    std::chrono::steady_clock::now().time_since_epoch())
-                    .count());
-            if (fg_late_win_late * 2 >= fg_late_win_n) {
-                if (fg_late_streak_start_ns == 0) {
-                    fg_late_streak_start_ns = now_ns;
-                } else if (now_ns - fg_late_streak_start_ns >= 1'000'000'000ULL) {
-                    fg_last_desired_ns = 0;
-                    fg_late_streak_start_ns = 0;
-                    fg_pacer_reset_req.store(true, std::memory_order_relaxed);
-#ifdef __ANDROID__
-                    if (fg_timing_log_on) {
-                        __android_log_print(ANDROID_LOG_ERROR, "EdenFG",
-                                            "FG_TIMING watchdog reset (>1s high late -> 16.7ms)");
-                    }
-#endif
-                }
-            } else {
-                fg_late_streak_start_ns = 0;
-            }
-            fg_late_win_n = fg_late_win_late = 0;
+            ++fg_auto_win_late;
         }
         if (fg_last_actual_ns > 0 && act > fg_last_actual_ns) {
             const u64 dt = act - fg_last_actual_ns;
             if (dt < 200'000'000ULL) {
                 ++fg_stat_n;
                 fg_stat_sum_ns += dt;
+                ++fg_auto_win_n;
+                fg_auto_win_sum_ns += dt;
                 if (dt < 12'500'000ULL) {
                     ++fg_stat_b8;
                 } else if (dt < 20'800'000ULL) {
                     ++fg_stat_b16;
                 } else {
                     ++fg_stat_b25;
+                    ++fg_auto_win_b25;
                 }
             }
         }
         fg_last_actual_ns = act;
+    }
+    // Auto display-timing switch (0.5s window):
+    // ON -> auto OFF when late >= 20% or b25+ >= 25%;
+    // auto OFF -> ON after fg_auto_recover_ns (2s, escalated to 10s on quick re-trip) of avg <= 17.5ms & b25+ < 5%.
+    if (!fg_timing_force_off && !fg_timing_force_on && fg_auto_win_n >= 16 &&
+        now_ns >= fg_auto_win_start_ns + 500'000'000ULL) {
+        if (!fg_timing_auto_off) {
+            if (fg_auto_win_late * 5 >= fg_auto_win_n || fg_auto_win_b25 * 4 >= fg_auto_win_n) {
+                fg_timing_auto_off = true;
+                fg_last_desired_ns = 0;
+                fg_auto_good_start_ns = 0;
+                fg_pacer_reset_req.store(true, std::memory_order_relaxed);
+                if (fg_auto_last_on_ns > 0 && now_ns - fg_auto_last_on_ns < 5'000'000'000ULL) {
+                    fg_auto_recover_ns = 10'000'000'000ULL;
+                } else {
+                    fg_auto_recover_ns = 2'000'000'000ULL;
+                }
+#ifdef __ANDROID__
+                if (fg_timing_log_on) {
+                    const double inv = 100.0 / static_cast<double>(fg_auto_win_n);
+                    __android_log_print(ANDROID_LOG_ERROR, "EdenFG",
+                                        "FG_TIMING auto->OFF (late=%.1f%% b25+=%.1f%% recover=%.0fs)",
+                                        fg_auto_win_late * inv, fg_auto_win_b25 * inv,
+                                        static_cast<double>(fg_auto_recover_ns) / 1e9);
+                }
+#endif
+            }
+        } else {
+            const u64 avg_ns = fg_auto_win_sum_ns / fg_auto_win_n;
+            const bool stable = (avg_ns <= 17'500'000ULL) && (fg_auto_win_b25 * 20 < fg_auto_win_n);
+            if (stable) {
+                if (fg_auto_good_start_ns == 0) {
+                    fg_auto_good_start_ns = now_ns;
+                } else if (now_ns - fg_auto_good_start_ns >= fg_auto_recover_ns) {
+                    fg_timing_auto_off = false;
+                    fg_auto_last_on_ns = now_ns;
+                    fg_last_desired_ns = 0;
+                    fg_auto_good_start_ns = 0;
+#ifdef __ANDROID__
+                    if (fg_timing_log_on) {
+                        const double inv = 100.0 / static_cast<double>(fg_auto_win_n);
+                        __android_log_print(ANDROID_LOG_ERROR, "EdenFG",
+                                            "FG_TIMING auto->ON (avg=%.2fms b25+=%.1f%%)",
+                                            static_cast<double>(avg_ns) / 1e6,
+                                            fg_auto_win_b25 * inv);
+                    }
+#endif
+                }
+            } else {
+                fg_auto_good_start_ns = 0;
+            }
+        }
+        fg_auto_win_start_ns = now_ns;
+        fg_auto_win_sum_ns = 0;
+        fg_auto_win_n = fg_auto_win_late = fg_auto_win_b25 = 0;
     }
 #ifdef __ANDROID__
     if (fg_timing_log_on && fg_stat_n >= 120) {
@@ -335,7 +382,8 @@ void Swapchain::PollFgPastTimings() {
         const double fps = avg_ms > 0.0 ? 1000.0 / avg_ms : 0.0;
         __android_log_print(
             ANDROID_LOG_ERROR, "EdenFG",
-            "FG_TIMING n=%u fps=%.2f avg=%.2fms b8=%.1f%% b16=%.1f%% b25+=%.1f%% late=%u refresh=%.2fms",
+            "FG_TIMING mode=%s n=%u fps=%.2f avg=%.2fms b8=%.1f%% b16=%.1f%% b25+=%.1f%% late=%u refresh=%.2fms",
+            fg_timing_auto_off ? "auto-OFF" : (fg_timing_force_on ? "force-ON" : "ON"),
             fg_stat_n, fps, avg_ms, fg_stat_b8 * inv, fg_stat_b16 * inv, fg_stat_b25 * inv,
             fg_stat_late, static_cast<double>(fg_refresh_ns) / 1e6);
         fg_stat_n = fg_stat_b8 = fg_stat_b16 = fg_stat_b25 = fg_stat_late = 0;
@@ -355,7 +403,8 @@ void Swapchain::Present(VkSemaphore render_semaphore, u64 fg_hold_ns) {
     if (use_fg_timing) {
         InitFgDisplayTiming();
     }
-    const bool fg_timing_active = use_fg_timing && !fg_timing_disabled;
+    const bool fg_timing_observe = use_fg_timing && !fg_timing_force_off;
+    const bool fg_timing_active = fg_timing_observe && (fg_timing_force_on || !fg_timing_auto_off);
 
     if (explicit_present_time && device.IsGoogleDisplayTimingEnabled()) {
         stamp = true;
@@ -394,6 +443,13 @@ void Swapchain::Present(VkSemaphore render_semaphore, u64 fg_hold_ns) {
         fg_last_desired_ns = want;
         present_time.presentID = ++present_id;
         present_time.desiredPresentTime = want > (rns / 2) ? (want - rns / 2) : want;
+        stamp = true;
+    } else if (fg_timing_observe) {
+        // Auto-OFF: do not hold frames (desiredPresentTime=0 -> immediate present),
+        // but keep presentID stamped so PollFgPastTimings() can observe actual cadence for recovery.
+        fg_last_desired_ns = 0;
+        present_time.presentID = ++present_id;
+        present_time.desiredPresentTime = 0;
         stamp = true;
     } else {
         fg_last_desired_ns = 0;
@@ -437,7 +493,7 @@ void Swapchain::Present(VkSemaphore render_semaphore, u64 fg_hold_ns) {
     if (frame_index >= image_count) {
         frame_index = 0;
     }
-    if (fg_timing_active) {
+    if (fg_timing_observe) {
         PollFgPastTimings();
     }
 }
