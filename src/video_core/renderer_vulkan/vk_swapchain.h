@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <atomic>
 #include <vector>
 
 #include "common/common_types.h"
@@ -42,6 +43,14 @@ public:
 
     /// Presents the rendered image to the swapchain.
     void Present(VkSemaphore render_semaphore, u64 fg_hold_ns = 0);
+
+    [[nodiscard]] f64 ConsumeLastAcquireWaitS() noexcept {
+        return last_acquire_wait_s.exchange(0.0, std::memory_order_relaxed);
+    }
+
+    [[nodiscard]] bool ConsumeFgPacerReset() noexcept {
+        return fg_pacer_reset_req.exchange(false, std::memory_order_relaxed);
+    }
 
     /// Returns true when the swapchain needs to be recreated.
     bool NeedsRecreation() const {
@@ -118,9 +127,15 @@ private:
     u32 present_id{};
     bool fg_timing_inited{};
     bool fg_timing_log_on{};
+    bool fg_timing_disabled{};
     u64 fg_refresh_ns{8'333'333ULL};
     u64 fg_last_desired_ns{};
     u64 fg_last_actual_ns{};
+    u64 fg_late_streak_start_ns{};
+    u32 fg_late_win_n{};
+    u32 fg_late_win_late{};
+    std::atomic<f64> last_acquire_wait_s{0.0};
+    std::atomic<bool> fg_pacer_reset_req{false};
     u32 fg_stat_n{};
     u32 fg_stat_b8{};
     u32 fg_stat_b16{};

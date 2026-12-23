@@ -46,7 +46,7 @@ constexpr auto PROBE_STEP_DELAY = std::chrono::milliseconds(250);
 
 } // Anonymous namespace
 
-FrameGenPlan FrameGenPacer::Plan(size_t capacity) {
+FrameGenPlan FrameGenPacer::Plan(size_t capacity, f64 acquire_wait_s) {
     const size_t ceiling = std::min(capacity, Settings::FrameGenMaxGenerations());
     if (ceiling == 0) {
         Reset();
@@ -61,8 +61,15 @@ FrameGenPlan FrameGenPacer::Plan(size_t capacity) {
     }
 
     const Clock::duration interval = now - *last_frame;
-    const f32 interval_seconds = std::chrono::duration<f32>(interval).count();
+    f32 interval_seconds = std::chrono::duration<f32>(interval).count();
     last_frame = now;
+
+    // Break positive feedback loop (Peanuts vka_fg_pace.h): subtract vkAcquireNextImageKHR
+    // backpressure when FG display timing held the swapchain.
+    if (previous_generations > 0 && acquire_wait_s >= 0.004) {
+        const f32 deblocked = interval_seconds - static_cast<f32>(acquire_wait_s);
+        interval_seconds = std::max(deblocked, 1.0f / 30.0f);
+    }
 
     if (interval_seconds <= 0.0f) {
         Stabilize(now);

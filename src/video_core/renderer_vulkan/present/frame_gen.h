@@ -27,7 +27,8 @@ public:
                  VkImageView depth_view = VK_NULL_HANDLE,
                  std::array<f32, 4> depth_rect = {0.0f, 0.0f, 1.0f, 1.0f});
 
-    [[nodiscard]] size_t WantedGenerations(size_t capacity);
+    [[nodiscard]] size_t WantedGenerations(size_t capacity, f64 acquire_wait_s = 0.0,
+                                           bool reset_interval = false);
 
     [[nodiscard]] size_t GeneratedFrameCount() const;
 

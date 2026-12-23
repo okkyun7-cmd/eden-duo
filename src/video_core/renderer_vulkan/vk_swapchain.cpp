@@ -169,9 +169,12 @@ void Swapchain::Create(
 }
 
 bool Swapchain::AcquireNextImage() {
+    const auto acq_t0 = std::chrono::steady_clock::now();
     const VkResult result = device.GetLogical().AcquireNextImageKHR(
         *swapchain, (std::numeric_limits<u64>::max)(), *present_semaphores[frame_index],
         VK_NULL_HANDLE, &image_index);
+    const f64 acq_s = std::chrono::duration<f64>(std::chrono::steady_clock::now() - acq_t0).count();
+    last_acquire_wait_s.store(acq_s, std::memory_order_relaxed);
     switch (result) {
     case VK_SUCCESS:
         break;
@@ -237,12 +240,16 @@ void Swapchain::InitFgDisplayTiming() {
     fg_timing_inited = true;
     fg_last_desired_ns = 0;
     fg_last_actual_ns = 0;
+    fg_late_streak_start_ns = 0;
+    fg_late_win_n = fg_late_win_late = 0;
     fg_stat_n = fg_stat_b8 = fg_stat_b16 = fg_stat_b25 = fg_stat_late = 0;
     fg_stat_sum_ns = 0;
 #ifdef __ANDROID__
     struct stat st {};
     fg_timing_log_on =
         (stat("/sdcard/Android/data/dev.igawa6.edenduo.rpduo/files/fg_timing_log_on", &st) == 0);
+    fg_timing_disabled =
+        (stat("/sdcard/Android/data/dev.igawa6.edenduo.rpduo/files/fg_timing_off", &st) == 0);
 #endif
     if (!device.IsGoogleDisplayTimingEnabled()) {
         return;
@@ -278,6 +285,32 @@ void Swapchain::PollFgPastTimings() {
         const u64 des = pt[i].desiredPresentTime;
         if (des > 0 && act > des + fg_refresh_ns) {
             ++fg_stat_late;
+            ++fg_late_win_late;
+        }
+        ++fg_late_win_n;
+        if (fg_late_win_n >= 30) {
+            const u64 now_ns = static_cast<u64>(
+                std::chrono::duration_cast<std::chrono::nanoseconds>(
+                    std::chrono::steady_clock::now().time_since_epoch())
+                    .count());
+            if (fg_late_win_late * 2 >= fg_late_win_n) {
+                if (fg_late_streak_start_ns == 0) {
+                    fg_late_streak_start_ns = now_ns;
+                } else if (now_ns - fg_late_streak_start_ns >= 1'000'000'000ULL) {
+                    fg_last_desired_ns = 0;
+                    fg_late_streak_start_ns = 0;
+                    fg_pacer_reset_req.store(true, std::memory_order_relaxed);
+#ifdef __ANDROID__
+                    if (fg_timing_log_on) {
+                        __android_log_print(ANDROID_LOG_ERROR, "EdenFG",
+                                            "FG_TIMING watchdog reset (>1s high late -> 16.7ms)");
+                    }
+#endif
+                }
+            } else {
+                fg_late_streak_start_ns = 0;
+            }
+            fg_late_win_n = fg_late_win_late = 0;
         }
         if (fg_last_actual_ns > 0 && act > fg_last_actual_ns) {
             const u64 dt = act - fg_last_actual_ns;
@@ -319,6 +352,10 @@ void Swapchain::Present(VkSemaphore render_semaphore, u64 fg_hold_ns) {
     bool stamp = false;
     const bool use_fg_timing =
         !explicit_present_time && fg_hold_ns > 0 && device.IsGoogleDisplayTimingEnabled();
+    if (use_fg_timing) {
+        InitFgDisplayTiming();
+    }
+    const bool fg_timing_active = use_fg_timing && !fg_timing_disabled;
 
     if (explicit_present_time && device.IsGoogleDisplayTimingEnabled()) {
         stamp = true;
@@ -328,8 +365,7 @@ void Swapchain::Present(VkSemaphore render_semaphore, u64 fg_hold_ns) {
                 (std::chrono::steady_clock::now() + std::chrono::milliseconds{1})
                     .time_since_epoch())
                 .count());
-    } else if (use_fg_timing) {
-        InitFgDisplayTiming();
+    } else if (fg_timing_active) {
         const u64 rns = fg_refresh_ns ? fg_refresh_ns : 8'333'333ULL;
         // Snap hold to whole panel refreshes (vka_fg_pace.h rule: e.g. 2 refreshes = 16.67ms @ 120Hz)
         double r = static_cast<double>(fg_hold_ns) / static_cast<double>(rns);
@@ -401,7 +437,7 @@ void Swapchain::Present(VkSemaphore render_semaphore, u64 fg_hold_ns) {
     if (frame_index >= image_count) {
         frame_index = 0;
     }
-    if (use_fg_timing) {
+    if (fg_timing_active) {
         PollFgPastTimings();
     }
 }

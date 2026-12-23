@@ -10,6 +10,7 @@
 #ifdef __ANDROID__
 #include <android/log.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #endif
 
 #include "common/frame_gen_input.h"
@@ -638,6 +639,20 @@ void FrameGen::Process(const Device& device, Frame* frame, VkFormat format,
     }
 
     const bool is_duo_dll = VideoCore::FrameGen::IsDuoDropinDll();
+#ifdef __ANDROID__
+    if ((count % 30u) == 0u && !duo_depth_dump_on) {
+        struct stat st {};
+        if (stat("/sdcard/Android/data/dev.igawa6.edenduo.rpduo/files/fg_depth_dump_now", &st) == 0) {
+            duo_depth_dump_on = true;
+            duo_depth_dumped = 0;
+            if (!depth_pack_pipe) {
+                duo_ext_inited = false;
+                InitDuoExtensions(device);
+            }
+            unlink("/sdcard/Android/data/dev.igawa6.edenduo.rpduo/files/fg_depth_dump_now");
+        }
+    }
+#endif
     const bool pack_depth =
         depth_view != VK_NULL_HANDLE && ((duo_depth_on && is_duo_dll) || duo_depth_dump_on);
     const bool want_gpu_ts = duo_gpu_time_on && gpu_ts_pool && !gpu_ts_pending && warm;
@@ -664,9 +679,12 @@ void FrameGen::Process(const Device& device, Frame* frame, VkFormat format,
         gpu_ts_pending = true;
     }
 
-    if (duo_depth_dump_on && pack_depth && count >= 30 && duo_depth_dumped < 10) {
+    if (duo_depth_dump_on && pack_depth && duo_depth_dumped < 10) {
         DumpDepthPair(count, chain->Input(count));
         ++duo_depth_dumped;
+        if (duo_depth_dumped >= 10) {
+            duo_depth_dump_on = false;
+        }
     }
 
     const bool dump_requested = generated && Settings::values.frame_gen_dump_flow.GetValue();
@@ -678,12 +696,15 @@ void FrameGen::Process(const Device& device, Frame* frame, VkFormat format,
     }
 }
 
-size_t FrameGen::WantedGenerations(size_t capacity) {
+size_t FrameGen::WantedGenerations(size_t capacity, f64 acquire_wait_s, bool reset_interval) {
     if (unavailable) {
         plan = {};
         return 0;
     }
-    plan = pacer.Plan(capacity);
+    if (reset_interval) {
+        pacer.ResetIntervalToDefault();
+    }
+    plan = pacer.Plan(capacity, acquire_wait_s);
     return plan.generations;
 }
 

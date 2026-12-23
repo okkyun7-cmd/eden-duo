@@ -635,6 +635,15 @@ void RasterizerVulkan::Clear(u32 layer_count) {
         const u64 cur_zeta_addr = regs.zeta_enable ? regs.zeta.Address() : 0ULL;
         if (use_stencil) {
             if (regs.clear_stencil != 0) {
+#ifdef ANDROID
+                if (!fg_depth_capture_enabled && (skyrim_ds_clear_dirty_set_total % 30u) == 0u) {
+                    struct stat st {};
+                    if (stat("/sdcard/Android/data/dev.igawa6.edenduo.rpduo/files/fg_depth_dump_now",
+                             &st) == 0) {
+                        fg_depth_capture_enabled = true;
+                    }
+                }
+#endif
                 if (fg_depth_capture_enabled && framebuffer->HasAspectDepthBit() &&
                     render_area.width >= 640 && render_area.height >= 360) {
                     VkImage src_depth = VK_NULL_HANDLE;

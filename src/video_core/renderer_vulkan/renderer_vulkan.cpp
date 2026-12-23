@@ -269,7 +269,9 @@ void RendererVulkan::Composite(std::span<const Tegra::FramebufferConfig> framebu
     // Eden Duo Stage 1: skip LSFG generation while inline is active -- see
     // DSModAuxPresenter::IsInlineActive.
     if (!dsmod_aux->IsInlineActive()) {
-        void(frame_gen.WantedGenerations(present_manager.MaxExtraFrames()));
+        void(frame_gen.WantedGenerations(present_manager.MaxExtraFrames(),
+                                         swapchain.ConsumeLastAcquireWaitS(),
+                                         swapchain.ConsumeFgPacerReset()));
 
         VkImageView depth_view = VK_NULL_HANDLE;
         VkExtent2D depth_ext{};

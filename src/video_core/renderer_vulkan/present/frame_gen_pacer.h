@@ -17,9 +17,13 @@ struct FrameGenPlan {
 
 class FrameGenPacer {
 public:
-    [[nodiscard]] FrameGenPlan Plan(size_t capacity);
+    [[nodiscard]] FrameGenPlan Plan(size_t capacity, f64 acquire_wait_s = 0.0);
 
     void Reset();
+
+    void ResetIntervalToDefault() noexcept {
+        smoothed_interval = 1.0f / 30.0f;
+    }
 
     [[nodiscard]] f32 SmoothedInterval() const noexcept {
         return smoothed_interval;
