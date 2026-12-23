@@ -403,8 +403,8 @@ void Swapchain::Present(VkSemaphore render_semaphore, u64 fg_hold_ns) {
     if (use_fg_timing) {
         InitFgDisplayTiming();
     }
-    const bool fg_timing_observe = use_fg_timing && !fg_timing_force_off;
-    const bool fg_timing_active = fg_timing_observe && (fg_timing_force_on || !fg_timing_auto_off);
+    const bool fg_timing_observe = use_fg_timing && fg_timing_force_on && !fg_timing_force_off;
+    const bool fg_timing_active = fg_timing_observe && !fg_timing_auto_off;
 
     if (explicit_present_time && device.IsGoogleDisplayTimingEnabled()) {
         stamp = true;
