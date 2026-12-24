@@ -27,8 +27,9 @@ constexpr u32 OUTPUT_TILE_SHIFT = 5;
 
 LsfgBeta::LsfgBeta(const Device& device, MemoryAllocator& memory_allocator,
                    const LsfgShaders& shaders, LsfgResources& resources,
-                   vk::DescriptorPool& descriptor_pool, LsfgImageHistory& inputs_)
-    : inputs{&inputs_} {
+                   vk::DescriptorPool& descriptor_pool, LsfgImageHistory& inputs_,
+                   bool alias_stages13_)
+    : inputs{&inputs_}, alias_stages13{alias_stages13_} {
     using namespace VideoCore::FrameGen::PerformanceShader;
 
     passes[0] = LsfgPass(device, shaders, BETA[0],
@@ -50,7 +51,9 @@ LsfgBeta::LsfgBeta(const Device& device, MemoryAllocator& memory_allocator,
     const VkExtent2D extent = (*inputs)[0][0].Extent();
     for (size_t i = 0; i < temp1.size(); ++i) {
         temp1[i] = LsfgImage(device, memory_allocator, extent);
-        temp2[i] = LsfgImage(device, memory_allocator, extent);
+        if (!alias_stages13) {
+            temp2[i] = LsfgImage(device, memory_allocator, extent);
+        }
     }
     for (size_t i = 0; i < LSFG_BETA_OUTPUTS; ++i) {
         const VkExtent2D level_extent{
@@ -89,25 +92,27 @@ LsfgBeta::LsfgBeta(const Device& device, MemoryAllocator& memory_allocator,
             .AddStorageImages(temp1)
             .Build(device);
     }
-    LsfgDescriptorWriter(descriptor_sets[0])
-        .AddSampler(sampler)
-        .AddSampledImages(temp1)
-        .AddStorageImages(temp2)
-        .Build(device);
-    LsfgDescriptorWriter(descriptor_sets[1])
-        .AddSampler(sampler)
-        .AddSampledImages(temp2)
-        .AddStorageImages(temp1)
-        .Build(device);
-    LsfgDescriptorWriter(descriptor_sets[2])
-        .AddSampler(sampler)
-        .AddSampledImages(temp1)
-        .AddStorageImages(temp2)
-        .Build(device);
+    if (!alias_stages13) {
+        LsfgDescriptorWriter(descriptor_sets[0])
+            .AddSampler(sampler)
+            .AddSampledImages(temp1)
+            .AddStorageImages(temp2)
+            .Build(device);
+        LsfgDescriptorWriter(descriptor_sets[1])
+            .AddSampler(sampler)
+            .AddSampledImages(temp2)
+            .AddStorageImages(temp1)
+            .Build(device);
+        LsfgDescriptorWriter(descriptor_sets[2])
+            .AddSampler(sampler)
+            .AddSampledImages(temp1)
+            .AddStorageImages(temp2)
+            .Build(device);
+    }
     LsfgDescriptorWriter(descriptor_sets[3])
         .AddUniformBuffer(resources.GetBuffer(0.5f), LsfgResources::BufferSize())
         .AddSampler(sampler)
-        .AddSampledImages(temp2)
+        .AddSampledImages(alias_stages13 ? temp1 : temp2)
         .AddStorageImages(out_images)
         .Build(device);
 }
@@ -126,19 +131,24 @@ void LsfgBeta::Dispatch(vk::CommandBuffer cmdbuf, u64 frame_count) {
     passes[0].Bind(cmdbuf, first_descriptor_sets[frame_count % LSFG_HISTORY_SLOTS]);
     cmdbuf.Dispatch(groups_x, groups_y, 1);
 
-    LsfgBarriers(cmdbuf).WriteToReadAll(temp1).ReadToWriteAll(temp2).Build();
-    passes[1].Bind(cmdbuf, descriptor_sets[0]);
-    cmdbuf.Dispatch(groups_x, groups_y, 1);
+    if (!alias_stages13) {
+        LsfgBarriers(cmdbuf).WriteToReadAll(temp1).ReadToWriteAll(temp2).Build();
+        passes[1].Bind(cmdbuf, descriptor_sets[0]);
+        cmdbuf.Dispatch(groups_x, groups_y, 1);
 
-    LsfgBarriers(cmdbuf).WriteToReadAll(temp2).ReadToWriteAll(temp1).Build();
-    passes[2].Bind(cmdbuf, descriptor_sets[1]);
-    cmdbuf.Dispatch(groups_x, groups_y, 1);
+        LsfgBarriers(cmdbuf).WriteToReadAll(temp2).ReadToWriteAll(temp1).Build();
+        passes[2].Bind(cmdbuf, descriptor_sets[1]);
+        cmdbuf.Dispatch(groups_x, groups_y, 1);
 
-    LsfgBarriers(cmdbuf).WriteToReadAll(temp1).ReadToWriteAll(temp2).Build();
-    passes[3].Bind(cmdbuf, descriptor_sets[2]);
-    cmdbuf.Dispatch(groups_x, groups_y, 1);
+        LsfgBarriers(cmdbuf).WriteToReadAll(temp1).ReadToWriteAll(temp2).Build();
+        passes[3].Bind(cmdbuf, descriptor_sets[2]);
+        cmdbuf.Dispatch(groups_x, groups_y, 1);
+    }
 
-    LsfgBarriers(cmdbuf).WriteToReadAll(temp2).ReadToWriteAll(out_images).Build();
+    LsfgBarriers(cmdbuf)
+        .WriteToReadAll(alias_stages13 ? temp1 : temp2)
+        .ReadToWriteAll(out_images)
+        .Build();
     passes[4].Bind(cmdbuf, descriptor_sets[3]);
     cmdbuf.Dispatch(GroupCount(extent.width, OUTPUT_TILE_SHIFT),
                     GroupCount(extent.height, OUTPUT_TILE_SHIFT), 1);

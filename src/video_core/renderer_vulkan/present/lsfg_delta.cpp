@@ -28,9 +28,9 @@ LsfgDelta::LsfgDelta(const Device& device, MemoryAllocator& memory_allocator,
                      const LsfgShaders& shaders, LsfgResources& resources,
                      vk::DescriptorPool& descriptor_pool, LsfgImageHistory& inputs_,
                      LsfgImage& flow_input_, LsfgImage* previous_gamma_, LsfgImage* previous1_,
-                     LsfgImage* previous2_)
+                     LsfgImage* previous2_, bool skip_stages78_)
     : inputs{&inputs_}, flow_input{&flow_input_}, previous_gamma{previous_gamma_},
-      previous1{previous1_}, previous2{previous2_} {
+      previous1{previous1_}, previous2{previous2_}, skip_stages78{skip_stages78_} {
     using namespace VideoCore::FrameGen::PerformanceShader;
 
     passes[0] = LsfgPass(device, shaders, DELTA[0],
@@ -254,21 +254,23 @@ void LsfgDelta::Dispatch(vk::CommandBuffer cmdbuf, u64 frame_count, size_t slot)
     passes[6].Bind(cmdbuf, pass.descriptor_sets[4]);
     cmdbuf.Dispatch(groups_x, groups_y, 1);
 
-    LsfgBarriers(cmdbuf)
-        .WriteToRead(temp1[0])
-        .WriteToRead(temp1[1])
-        .ReadToWriteAll(temp2)
-        .Build();
-    passes[7].Bind(cmdbuf, pass.descriptor_sets[5]);
-    cmdbuf.Dispatch(groups_x, groups_y, 1);
+    if (!skip_stages78) {
+        LsfgBarriers(cmdbuf)
+            .WriteToRead(temp1[0])
+            .WriteToRead(temp1[1])
+            .ReadToWriteAll(temp2)
+            .Build();
+        passes[7].Bind(cmdbuf, pass.descriptor_sets[5]);
+        cmdbuf.Dispatch(groups_x, groups_y, 1);
 
-    LsfgBarriers(cmdbuf)
-        .WriteToReadAll(temp2)
-        .ReadToWrite(temp1[0])
-        .ReadToWrite(temp1[1])
-        .Build();
-    passes[8].Bind(cmdbuf, pass.descriptor_sets[6]);
-    cmdbuf.Dispatch(groups_x, groups_y, 1);
+        LsfgBarriers(cmdbuf)
+            .WriteToReadAll(temp2)
+            .ReadToWrite(temp1[0])
+            .ReadToWrite(temp1[1])
+            .Build();
+        passes[8].Bind(cmdbuf, pass.descriptor_sets[6]);
+        cmdbuf.Dispatch(groups_x, groups_y, 1);
+    }
 
     LsfgBarriers(cmdbuf)
         .WriteToRead(temp1[0])

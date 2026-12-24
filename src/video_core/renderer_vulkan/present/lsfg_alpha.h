@@ -36,7 +36,7 @@ public:
     LsfgAlpha() = default;
     LsfgAlpha(const Device& device, MemoryAllocator& memory_allocator,
               const LsfgAlphaPasses& passes_, LsfgResources& resources,
-              vk::DescriptorPool& descriptor_pool, LsfgImage& input);
+              vk::DescriptorPool& descriptor_pool, LsfgImage& input, bool alias_stage1 = false);
 
     void PushBarriers(LsfgBarriers& barriers, u64 frame_count, size_t stage);
     void DispatchStage(vk::CommandBuffer cmdbuf, u64 frame_count, size_t stage);
@@ -57,6 +57,7 @@ private:
     LsfgImage temp2;
     LsfgImagePair temp3;
     LsfgImageHistory out_images;
+    bool alias_stage1{};
 };
 
 } // namespace Vulkan

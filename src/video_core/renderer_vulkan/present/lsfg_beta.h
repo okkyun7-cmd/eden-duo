@@ -24,7 +24,7 @@ public:
     LsfgBeta() = default;
     LsfgBeta(const Device& device, MemoryAllocator& memory_allocator, const LsfgShaders& shaders,
              LsfgResources& resources, vk::DescriptorPool& descriptor_pool,
-             LsfgImageHistory& inputs);
+             LsfgImageHistory& inputs, bool alias_stages13 = false);
 
     void Dispatch(vk::CommandBuffer cmdbuf, u64 frame_count);
 
@@ -43,6 +43,7 @@ private:
     LsfgImagePair temp1;
     LsfgImagePair temp2;
     std::array<LsfgImage, LSFG_BETA_OUTPUTS> out_images;
+    bool alias_stages13{};
 };
 
 } // namespace Vulkan

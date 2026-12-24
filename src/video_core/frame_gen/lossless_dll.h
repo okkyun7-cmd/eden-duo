@@ -56,6 +56,15 @@ constexpr u32 NATIVE_FP16_OFFSET = 49;
 
 [[nodiscard]] bool IsDuoDropinDll();
 
+[[nodiscard]] u64 GetSkipPassMask();
+
+constexpr u64 LSFG_SKIP_ALIAS_ALPHA1 = 1ULL << 0;
+constexpr u64 LSFG_SKIP_ALIAS_BETA13 = 1ULL << 1;
+constexpr u64 LSFG_SKIP_DELTA78 = 1ULL << 2;
+constexpr u64 LSFG_SKIP_DELTA_L0 = 1ULL << 3;
+constexpr u64 LSFG_SKIP_DELTA_L1 = 1ULL << 4;
+constexpr u64 LSFG_SKIP_ALPHA_COARSE = 1ULL << 5;
+
 bool RemoveInstalledLosslessDll();
 
 } // namespace VideoCore::FrameGen

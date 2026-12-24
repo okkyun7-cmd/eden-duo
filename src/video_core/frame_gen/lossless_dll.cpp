@@ -20,11 +20,28 @@ namespace VideoCore::FrameGen {
 namespace {
 
 std::atomic<bool> g_is_duo_dropin_dll{false};
+std::atomic<u64> g_skip_pass_mask{0};
 
 void DetectDuoDropinMarker(std::span<const u8> image) {
     static constexpr std::string_view MARKER = "Not Lossless Scaling";
     const auto it = std::search(image.begin(), image.end(), MARKER.begin(), MARKER.end());
-    g_is_duo_dropin_dll.store(it != image.end(), std::memory_order_relaxed);
+    const bool is_duo = (it != image.end());
+    g_is_duo_dropin_dll.store(is_duo, std::memory_order_relaxed);
+    u64 mask = 0;
+    if (is_duo) {
+        static constexpr std::string_view MAGIC = "LSK1";
+        auto mit = std::search(image.begin(), image.end(), MAGIC.begin(), MAGIC.end());
+        if (mit != image.end() && static_cast<size_t>(image.end() - mit) >= 16) {
+            u32 ver = 0, lo = 0, hi = 0;
+            std::memcpy(&ver, &(*mit) + 4, 4);
+            std::memcpy(&lo, &(*mit) + 8, 4);
+            std::memcpy(&hi, &(*mit) + 12, 4);
+            if (ver == 1) {
+                mask = static_cast<u64>(lo) | (static_cast<u64>(hi) << 32);
+            }
+        }
+    }
+    g_skip_pass_mask.store(mask, std::memory_order_relaxed);
 }
 
 constexpr u16 DOS_MAGIC = 0x5A4D;
@@ -517,6 +534,10 @@ LosslessStatus LoadShaderModules(ShaderModules& out_modules) {
 
 bool IsDuoDropinDll() {
     return g_is_duo_dropin_dll.load(std::memory_order_relaxed);
+}
+
+u64 GetSkipPassMask() {
+    return g_skip_pass_mask.load(std::memory_order_relaxed);
 }
 
 LosslessStatus BuildShaderCache() {

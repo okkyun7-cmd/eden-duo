@@ -27,7 +27,8 @@ constexpr size_t LSFG_DELTA_INSTANCES = 3;
 class LsfgChain {
 public:
     LsfgChain(const Device& device, MemoryAllocator& memory_allocator, const LsfgShaders& shaders,
-              VkExtent2D extent, VkFormat format, f32 flow_scale, bool depth_valid = false);
+              VkExtent2D extent, VkFormat format, f32 flow_scale, bool depth_valid = false,
+              u64 skip_mask = 0);
 
     LsfgChain(const LsfgChain&) = delete;
     LsfgChain& operator=(const LsfgChain&) = delete;
@@ -73,6 +74,7 @@ public:
 private:
     LsfgResources resources;
     vk::DescriptorPool descriptor_pool;
+    u64 skip_mask{};
 
     LsfgImagePair frames;
     LsfgMipmaps mipmaps;

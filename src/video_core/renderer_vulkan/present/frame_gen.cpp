@@ -1036,7 +1036,18 @@ void FrameGen::Rebuild(const Device& device, VkExtent2D extent, VkFormat format,
     built_flow_scale = flow_scale;
 
     const bool depth_valid = duo_depth_on && VideoCore::FrameGen::IsDuoDropinDll();
-    chain.emplace(device, memory_allocator, *shaders, extent, format, built_flow_scale, depth_valid);
+    bool skip_on = true;
+#ifdef ANDROID
+    {
+        struct stat st{};
+        if (stat("/sdcard/Android/data/dev.igawa6.edenduo.rpduo/files/fg_skip_pass_off", &st) == 0) {
+            skip_on = false;
+        }
+    }
+#endif
+    const u64 skip_mask = skip_on ? VideoCore::FrameGen::GetSkipPassMask() : 0ULL;
+    chain.emplace(device, memory_allocator, *shaders, extent, format, built_flow_scale, depth_valid,
+                  skip_mask);
     built_extent = extent;
     built_format = format;
     frame_count = 0;

@@ -54,13 +54,15 @@ LsfgAlphaPasses::LsfgAlphaPasses(const Device& device, const LsfgShaders& shader
 
 LsfgAlpha::LsfgAlpha(const Device& device, MemoryAllocator& memory_allocator,
                      const LsfgAlphaPasses& passes_, LsfgResources& resources,
-                     vk::DescriptorPool& descriptor_pool, LsfgImage& input_)
-    : passes{&passes_}, input{&input_} {
+                     vk::DescriptorPool& descriptor_pool, LsfgImage& input_, bool alias_stage1_)
+    : passes{&passes_}, input{&input_}, alias_stage1{alias_stage1_} {
     const VkExtent2D half_extent = HalveExtent(input->Extent());
     const VkExtent2D quarter_extent = HalveExtent(half_extent);
 
     temp1 = LsfgImage(device, memory_allocator, half_extent);
-    temp2 = LsfgImage(device, memory_allocator, half_extent);
+    if (!alias_stage1) {
+        temp2 = LsfgImage(device, memory_allocator, half_extent);
+    }
     for (size_t i = 0; i < temp3.size(); ++i) {
         temp3[i] = LsfgImage(device, memory_allocator, quarter_extent);
         for (size_t j = 0; j < LSFG_HISTORY_SLOTS; ++j) {
@@ -91,14 +93,16 @@ LsfgAlpha::LsfgAlpha(const Device& device, MemoryAllocator& memory_allocator,
         .AddSampledImage(*input)
         .AddStorageImage(temp1)
         .Build(device);
-    LsfgDescriptorWriter(descriptor_sets[1])
-        .AddSampler(sampler)
-        .AddSampledImage(temp1)
-        .AddStorageImage(temp2)
-        .Build(device);
+    if (!alias_stage1) {
+        LsfgDescriptorWriter(descriptor_sets[1])
+            .AddSampler(sampler)
+            .AddSampledImage(temp1)
+            .AddStorageImage(temp2)
+            .Build(device);
+    }
     LsfgDescriptorWriter(descriptor_sets[2])
         .AddSampler(sampler)
-        .AddSampledImage(temp2)
+        .AddSampledImage(alias_stage1 ? temp1 : temp2)
         .AddStorageImages(temp3)
         .Build(device);
     for (size_t i = 0; i < LSFG_HISTORY_SLOTS; ++i) {
@@ -119,7 +123,7 @@ void LsfgAlpha::PushBarriers(LsfgBarriers& barriers, u64 frame_count, size_t sta
         barriers.WriteToRead(temp1).ReadToWrite(temp2);
         break;
     case 2:
-        barriers.WriteToRead(temp2).ReadToWriteAll(temp3);
+        barriers.WriteToRead(alias_stage1 ? temp1 : temp2).ReadToWriteAll(temp3);
         break;
     default:
         barriers.WriteToReadAll(temp3).ReadToWriteAll(out_images[frame_count % LSFG_HISTORY_SLOTS]);
