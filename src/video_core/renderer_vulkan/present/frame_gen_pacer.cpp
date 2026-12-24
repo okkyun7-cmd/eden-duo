@@ -4,6 +4,9 @@
 #include <algorithm>
 #include <cmath>
 #include <utility>
+#ifdef __ANDROID__
+#include <sys/stat.h>
+#endif
 
 #include "common/settings.h"
 #include "video_core/renderer_vulkan/present/frame_gen_pacer.h"
@@ -77,6 +80,29 @@ FrameGenPlan FrameGenPacer::Plan(size_t capacity, f64 acquire_wait_s) {
     }
 
     const f32 target_rate = static_cast<f32>(Settings::values.frame_gen_target_rate.GetValue());
+
+    // Duo always-1:1 variable pacing (default ON on Android unless fg_always_1to1_off exists):
+    // inserts exactly 1 generated frame per game frame at smoothed dt/2, eliminating probe/backoff 60<->30 drops.
+    static const bool always_1to1 = [] {
+#ifdef __ANDROID__
+        struct stat st {};
+        return stat("/sdcard/Android/data/dev.igawa6.edenduo.rpduo/files/fg_always_1to1_off", &st) != 0;
+#else
+        return false;
+#endif
+    }();
+    if (always_1to1) {
+        const bool long_stall = interval_seconds > 0.25f;
+        const f32 clamped_iv = std::clamp(interval_seconds, 1.0f / 60.0f, 1.0f / 10.0f);
+        smoothed_interval = smoothed_interval > 0.0f
+                                ? smoothed_interval + (clamped_iv - smoothed_interval) * 0.35f
+                                : clamped_iv;
+        if (long_stall) {
+            return {};
+        }
+        issued_generations = 1;
+        return {.generations = 1, .warm = true};
+    }
 
     if (smoothed_interval > 0.0f) {
         f32 burst_threshold = BURST_CADENCE_RATIO / smoothed_interval;

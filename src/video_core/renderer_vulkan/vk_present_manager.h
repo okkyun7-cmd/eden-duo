@@ -122,6 +122,7 @@ private:
     std::atomic<std::size_t> image_count{};
     std::atomic<std::size_t> swapchain_image_count{};
     std::atomic<VkFormat> swapchain_image_format{};
+    std::chrono::steady_clock::time_point last_fg_present_time{};
 };
 
 } // namespace Vulkan

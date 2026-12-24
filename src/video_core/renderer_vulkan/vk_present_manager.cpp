@@ -4,6 +4,11 @@
 // SPDX-FileCopyrightText: Copyright 2023 yuzu Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <thread>
+
 #include "common/logging.h"
 #include "common/settings.h"
 #include "common/thread.h"
@@ -627,9 +632,31 @@ void PresentManager::CopyToSwapchainImpl(Frame* frame) {
 
     frame_submitted = true;
 
-    // Present
-    swapchain.Present(render_semaphore, frame->fg_hold_ns);
+    // Present (GTA5-style display-thread wait pacing for always-1:1 variable FG on Android 16)
+    const u64 hold_ns = frame->fg_hold_ns;
     frame->fg_hold_ns = 0;
+    if (hold_ns > 0) {
+        using Clock = std::chrono::steady_clock;
+        constexpr u64 RNS_120 = 8'333'333ULL;
+        const u64 clamped = std::clamp<u64>(hold_ns, 7'500'000ULL, 35'000'000ULL);
+        const u64 ticks = std::max<u64>(
+            1ULL, static_cast<u64>(std::llround(static_cast<double>(clamped) /
+                                                static_cast<double>(RNS_120))));
+        const u64 target_hold = ticks * RNS_120 > 1'000'000ULL ? (ticks * RNS_120 - 1'000'000ULL)
+                                                               : (ticks * RNS_120);
+        if (last_fg_present_time.time_since_epoch().count() != 0) {
+            const auto target_tp = last_fg_present_time + std::chrono::nanoseconds{target_hold};
+            const auto now_tp = Clock::now();
+            if (now_tp < target_tp) {
+                std::this_thread::sleep_until(target_tp);
+            }
+        }
+        swapchain.Present(render_semaphore, 0);
+        last_fg_present_time = Clock::now();
+    } else {
+        last_fg_present_time = {};
+        swapchain.Present(render_semaphore, 0);
+    }
 }
 
 } // namespace Vulkan
