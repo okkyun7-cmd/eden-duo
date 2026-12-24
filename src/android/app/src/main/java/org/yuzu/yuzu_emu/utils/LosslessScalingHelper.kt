@@ -34,13 +34,43 @@ object LosslessScalingHelper {
         return result
     }
 
+    private fun nameFile(destination: File): File =
+        File(destination.parentFile, "lossless-name.txt")
+
+    private fun resolveDisplayName(source: Uri, fallback: String): String {
+        val raw = runCatching { FileUtil.getFilename(source) }.getOrNull()
+            ?.takeIf { it.isNotBlank() }
+            ?: source.lastPathSegment
+                ?.substringAfterLast('/')
+                ?.substringAfterLast(':')
+                ?.takeIf { it.isNotBlank() }
+        return raw?.trim() ?: fallback
+    }
+
+    fun selectedDllName(): String? {
+        val destination = File(NativeLibrary.getLosslessDllPath())
+        if (!destination.isFile) {
+            return null
+        }
+        val stored = runCatching {
+            val f = nameFile(destination)
+            if (f.isFile) f.readText().lineSequence().firstOrNull()?.trim() else null
+        }.getOrNull()
+        if (!stored.isNullOrBlank()) {
+            return stored
+        }
+        return "${destination.name} (${destination.length() / 1024} KB)"
+    }
+
     fun refreshStatus(): Boolean {
         val result = NativeLibrary.validateLosslessDll() == RESULT_OK
         installed = result
 
         val context = YuzuApplication.appContext
         _statusText.value = if (result) {
-            context.getString(R.string.lossless_scaling_installed)
+            val label = context.getString(R.string.lossless_scaling_installed)
+            val name = selectedDllName()
+            if (name != null) "$label · $name" else label
         } else {
             context.getString(R.string.lossless_scaling_not_installed)
         }
@@ -49,7 +79,16 @@ object LosslessScalingHelper {
 
     fun install(source: Uri): Int {
         val destination = File(NativeLibrary.getLosslessDllPath())
-        destination.parentFile?.mkdirs()
+        val dir = destination.parentFile
+        dir?.mkdirs()
+
+        val displayName = resolveDisplayName(source, destination.name)
+
+        // Keep strictly one DLL file inside the internal lossless folder
+        dir?.listFiles { f ->
+            f.isFile && f.name.endsWith(".dll", ignoreCase = true)
+        }?.forEach { it.delete() }
+        nameFile(destination).delete()
 
         val copied = FileUtil.copyUriToInternalStorage(
             source,
@@ -64,12 +103,17 @@ object LosslessScalingHelper {
         val result = NativeLibrary.prepareLosslessDll()
         if (result != RESULT_OK) {
             NativeLibrary.removeLosslessDll()
+            nameFile(destination).delete()
+        } else {
+            runCatching { nameFile(destination).writeText(displayName) }
         }
         refreshStatus()
         return result
     }
 
     fun remove(): Boolean {
+        val destination = File(NativeLibrary.getLosslessDllPath())
+        nameFile(destination).delete()
         val removed = NativeLibrary.removeLosslessDll()
         refreshStatus()
         return removed
