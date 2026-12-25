@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "zerofg/zerofg.h"   // Eden Duo: ZeroFG (externals/zerofg, Apache-2.0 OR GPL-2.0-or-later); first, before X11's Status macro (desktop Linux)
+
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -26,6 +28,10 @@
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/vulkan_common/vulkan_device.h"
 
+#ifdef Status   // Xlib (desktop Linux) defines Status as int, which ZeroFG's zerofg::Status would read as
+#undef Status
+#endif
+
 namespace Vulkan {
 
 namespace {
@@ -34,6 +40,10 @@ constexpr size_t COLOR_CHANNELS = 4;
 constexpr u64 LSFG_REQUIRED_FRAMES = 2;
 constexpr u32 LSFG_RECURRENCE_FRAMES = 2;
 constexpr u32 STABLE_MODE_ID = 1;
+constexpr u32 ZEROFG_BACKEND_ID = 1;
+// one ZeroFG frame context per present frame: a frame is drawn again only after its present_done fence (vk_present_manager.cpp)
+constexpr u32 ZEROFG_CONTEXTS = static_cast<u32>(LSFG_MAX_TARGETS);
+static_assert(ZEROFG_CONTEXTS <= 8, "ZeroFG allows 8 frame contexts");
 
 static constexpr u32 DEPTH_PACK_SPV[] = {
     0x07230203u, 0x00010000u, 0x000d000au, 0x000000b4u, 0x00000000u, 0x00020011u, 0x00000001u, 0x00020011u,
@@ -803,15 +813,31 @@ void FrameGen::Process(const Device& device, Frame* frame, VkFormat format,
     InitDuoExtensions(device);
     PollGpuTimestamps(device);
 
-    if (unavailable || !Settings::values.frame_gen.GetValue()) {
-        if (chain) {
+    if (!Settings::values.frame_gen.GetValue() || (unavailable && !UseZeroFg())) {
+        if (chain || zfg) {
             scheduler.Finish();
             chain.reset();
+            FreeZeroFg();
         }
+        zfg_failed = false;   // (a later on tries ZeroFG again)
+        zfg_logged_fail = false;
         warm_streak = 0;
         stable_fallback_active = false;
         stable_release_started = false;
         return;
+    }
+
+    if (UseZeroFg()) {   // Eden Duo: ZeroFG needs no Lossless.dll shaders
+        if (chain) {
+            scheduler.Finish();
+            chain.reset();
+        }
+        ProcessZeroFg(device, frame, format);
+        return;
+    }
+    if (zfg) {
+        scheduler.Finish();
+        FreeZeroFg();
     }
 
     if (!shaders->IsValid()) {
@@ -912,7 +938,7 @@ void FrameGen::Process(const Device& device, Frame* frame, VkFormat format,
 }
 
 size_t FrameGen::WantedGenerations(size_t capacity, f64 acquire_wait_s, bool reset_interval) {
-    if (unavailable) {
+    if (UseZeroFg() ? zfg_failed : unavailable) {
         plan = {};
         return 0;
     }
@@ -929,6 +955,10 @@ size_t FrameGen::GeneratedFrameCount() const {
 
 void FrameGen::GenerateInto(const Device& device, Frame* destination, size_t generation,
                             VkFormat destination_format) {
+    if (zfg) {
+        GenerateZeroFg(destination, generation, destination_format);
+        return;
+    }
     const VkExtent2D extent{.width = destination->width, .height = destination->height};
     const bool use_stable_fallback =
         Settings::values.frame_gen_mode.GetValue() == STABLE_MODE_ID && stable_fallback_active;
@@ -1161,6 +1191,218 @@ void FrameGen::DumpDebugImages(u64 count) {
     dump("gamma6", chain->GammaOutput(LSFG_MIP_LEVELS - 1));
     dump("delta2_out1", chain->DeltaOutput1(LSFG_DELTA_INSTANCES - 1));
     dump("delta2_out2", chain->DeltaOutput2(LSFG_DELTA_INSTANCES - 1));
+}
+
+// ---------- Eden Duo: ZeroFG ----------
+// ZeroFG only records into the command buffer it is given (externals/zerofg/INTEGRATION.md): this keeps the copy of the presented frame, the pacing
+// (FrameGenPacer, as LSFG), the frames and the submit. The last two game frames sit in zfg_inputs[count & 1] with sequence count + 1 (strictly increasing, never 0),
+// so each pair continues the last one and ZeroFG reuses its work. Economy engine (ReallyZero), as Peanuts Native runs it on the Adreno 7xx class.
+
+bool FrameGen::UseZeroFg() const {
+    return Settings::values.frame_gen_backend.GetValue() == ZEROFG_BACKEND_ID;
+}
+
+void FrameGen::FreeZeroFg() {
+    zfg.reset();
+    for (auto& input : zfg_inputs) {
+        input.reset();
+    }
+    zfg_extent = {};
+    zfg_format = VK_FORMAT_UNDEFINED;
+    zfg_out_format = VK_FORMAT_UNDEFINED;
+}
+
+bool FrameGen::BuildZeroFg(const Device& device, VkExtent2D extent, VkFormat format) {
+    scheduler.Finish();
+    FreeZeroFg();
+
+    const u32 inst = device.InstanceApiVersion();
+    const u32 app = inst >= VK_API_VERSION_1_3 ? VK_API_VERSION_1_3 : inst;
+    const u32 api = std::min(app, device.ApiVersion());
+    if (api < VK_API_VERSION_1_3 || !device.HasSynchronization2() ||
+        !device.IsShaderStorageImageExtendedFormatsEnabled()) {
+        LOG_ERROR(Render_Vulkan, "ZeroFG: this device lacks {} - frame generation stays off",
+                  api < VK_API_VERSION_1_3 ? "Vulkan 1.3"
+                  : !device.HasSynchronization2() ? "synchronization2"
+                                                  : "shaderStorageImageExtendedFormats");
+        zfg_failed = true;
+        return false;
+    }
+
+    zerofg::CreateInfo info{};
+    info.vulkan.instance = device.GetInstance();
+    info.vulkan.physical_device = device.GetPhysical();
+    info.vulkan.device = *device.GetLogical();
+    info.vulkan.get_instance_proc_addr = device.GetDispatchLoader().vkGetInstanceProcAddr;
+    info.mode = zerofg::Mode::kReallyZero;
+    info.frame_context_count = ZEROFG_CONTEXTS;
+    info.capabilities.effective_api_version = api;
+    info.capabilities.synchronization2_enabled = true;
+    info.capabilities.shader_storage_image_extended_formats_enabled = true;
+    info.capabilities.shader_float16_enabled = device.IsFloat16Supported();
+    info.capabilities.shader_float16_supported = device.IsFloat16Supported();
+    info.capabilities.subgroup_size = device.GetSubgroupSize();
+    info.capabilities.subgroup_min_size = device.GetMinSubgroupSize();
+    info.capabilities.subgroup_max_size = device.GetMaxSubgroupSizeControl();
+    info.capabilities.subgroup_supported_stages = device.GetSubgroupSupportedStages();
+    info.capabilities.subgroup_supported_operations = device.GetSubgroupSupportedOperations();
+
+    const auto t0 = std::chrono::steady_clock::now();
+    zerofg::Status status = zerofg::Status::kSuccess;
+    info.backend = zerofg::Backend::kAuto;
+    zfg = zerofg::Interpolator::Create(info, &status);
+    if (zfg) {
+        status = zfg->Resize(extent.width, extent.height, format, format);
+    }
+    if (!zfg || status != zerofg::Status::kSuccess) {   // the portable backend, once (INTEGRATION.md, Create)
+        zfg.reset();
+        info.backend = zerofg::Backend::kCompat;
+        zfg = zerofg::Interpolator::Create(info, &status);
+        if (zfg) {
+            status = zfg->Resize(extent.width, extent.height, format, format);
+        }
+    }
+    if (!zfg || status != zerofg::Status::kSuccess) {
+        LOG_ERROR(Render_Vulkan, "ZeroFG: could not be made for {}x{} format {} (status {}) - frame generation stays off",
+                  extent.width, extent.height, static_cast<u32>(format), static_cast<int>(status));
+        zfg.reset();
+        zfg_failed = true;
+        return false;
+    }
+    for (auto& input : zfg_inputs) {
+        input.emplace(device, memory_allocator, extent, format);
+    }
+    zfg_extent = extent;
+    zfg_format = format;
+    zfg_out_format = format;
+    const f64 ms = std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    LOG_INFO(Render_Vulkan, "ZeroFG: {}x{} made in {:.1f} ms (Vulkan {}.{}, subgroups {} ({}..{}), float16 {})",
+             extent.width, extent.height, ms, VK_API_VERSION_MAJOR(api), VK_API_VERSION_MINOR(api),
+             info.capabilities.subgroup_size, info.capabilities.subgroup_min_size,
+             info.capabilities.subgroup_max_size, info.capabilities.shader_float16_enabled);
+
+    frame_count = 0;
+    warm_streak = 0;
+    generated = false;
+    stable_fallback_active = false;
+    stable_release_started = false;
+    return true;
+}
+
+void FrameGen::ProcessZeroFg(const Device& device, Frame* frame, VkFormat format) {
+    if (zfg_failed) {
+        return;
+    }
+    if (!frame->storage_view) {
+        warm_streak = 0;
+        return;
+    }
+    const VkExtent2D extent{.width = frame->width, .height = frame->height};
+    if (!zfg || zfg_extent.width != extent.width || zfg_extent.height != extent.height ||
+        zfg_format != format) {
+        if (!BuildZeroFg(device, extent, format)) {
+            return;
+        }
+    }
+
+    const u64 count = frame_count++;
+    last_count = count;
+    last_generations = std::min<size_t>(plan.generations, LSFG_MAX_GENERATIONS);
+
+    const bool warm = plan.warm && count + 1 >= LSFG_REQUIRED_FRAMES;
+    warm_streak = warm ? warm_streak + 1 : 0;
+    generated = warm && warm_streak >= LSFG_RECURRENCE_FRAMES && last_generations > 0;
+
+    if (Settings::values.frame_gen_mode.GetValue() == STABLE_MODE_ID) {
+        UpdateStableStickState();
+    } else {
+        stable_fallback_active = false;
+        stable_release_started = false;
+    }
+
+    scheduler.RequestOutsideRenderPassOperationContext();
+    scheduler.Record([this, source = *frame->image, extent, count](vk::CommandBuffer cmdbuf) {
+        CopyPresentedFrame(cmdbuf, source, *zfg_inputs[count & 1], extent);
+    });
+}
+
+void FrameGen::GenerateZeroFg(Frame* destination, size_t generation, VkFormat destination_format) {
+    const VkExtent2D extent{.width = destination->width, .height = destination->height};
+    LsfgImage& cur = *zfg_inputs[last_count & 1];
+    LsfgImage& prev = *zfg_inputs[(last_count + 1) & 1];   // (count + 1) & 1 is (count - 1) & 1: the previous game frame
+    const bool same = extent.width == zfg_extent.width && extent.height == zfg_extent.height &&
+                      destination_format == zfg_out_format;
+    const bool stable = Settings::values.frame_gen_mode.GetValue() == STABLE_MODE_ID &&
+                        stable_fallback_active;
+
+    if (stable || !same) {   // Stable mode during a fast turn, or a frame of another size: the game frame itself
+        if (!same && !zfg_logged_fail) {
+            LOG_WARNING(Render_Vulkan, "ZeroFG: present frame {}x{} format {} is not the {}x{} format {} it was made for: showing the game frame",
+                        extent.width, extent.height, static_cast<u32>(destination_format), zfg_extent.width,
+                        zfg_extent.height, static_cast<u32>(zfg_out_format));
+            zfg_logged_fail = true;
+        }
+        if (cur.Extent().width == extent.width && cur.Extent().height == extent.height &&
+            cur.Format() == destination_format) {
+            scheduler.RequestOutsideRenderPassOperationContext();
+            scheduler.Record([image = *destination->image, handle = cur.Handle(), extent](vk::CommandBuffer cmdbuf) {
+                CopyRealFrameToTarget(cmdbuf, handle, image, extent);
+            });
+        }
+        return;
+    }
+
+    constexpr VkImageUsageFlags FRAME_USAGE = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+                                              VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    constexpr VkImageUsageFlags INPUT_USAGE = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+                                              VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;   // lsfg_common.cpp CreateChainImage
+    const auto wrap = [](VkImage image, VkImageView view, VkFormat format, VkExtent2D e,
+                         VkImageUsageFlags usage, u64 sequence) {
+        zerofg::Image o;
+        o.image = image;
+        o.view = view;
+        o.layout = VK_IMAGE_LAYOUT_GENERAL;
+        o.format = format;
+        o.width = e.width;
+        o.height = e.height;
+        o.usage = usage;
+        o.sequence = sequence;
+        return o;
+    };
+    const zerofg::Image previous = wrap(prev.Handle(), prev.View(), zfg_format, zfg_extent, INPUT_USAGE, last_count);
+    const zerofg::Image current = wrap(cur.Handle(), cur.View(), zfg_format, zfg_extent, INPUT_USAGE, last_count + 1);
+    const zerofg::Image output = wrap(*destination->image, *destination->storage_view, destination_format, extent,
+                                      FRAME_USAGE | (destination->storage_capable ? VK_IMAGE_USAGE_STORAGE_BIT : 0), 0);
+    const float phase = static_cast<float>(generation + 1) / static_cast<float>(last_generations + 1);
+    const u32 context = destination->index % ZEROFG_CONTEXTS;
+
+    scheduler.RequestOutsideRenderPassOperationContext();
+    scheduler.Record([this, previous, current, output, phase, context, image = *destination->image,
+                      handle = cur.Handle(), extent](vk::CommandBuffer cmdbuf) {
+        const VkImageMemoryBarrier before = MakeTransitionBarrier(
+            image, 0, VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
+            VK_IMAGE_LAYOUT_GENERAL);
+        cmdbuf.PipelineBarrier(VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                               VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, 0, {}, {},
+                               before);
+        const zerofg::Status st = zfg->Interpolate(*cmdbuf, context, previous, current, phase, output);
+        if (st != zerofg::Status::kSuccess) {   // nothing was generated: the game frame instead of a blank one
+            if (!zfg_logged_fail) {
+                LOG_ERROR(Render_Vulkan, "ZeroFG: failed to record (status {}): showing the game frame",
+                          static_cast<int>(st));
+                zfg_logged_fail = true;
+            }
+            CopyRealFrameToTarget(cmdbuf, handle, image, extent);
+            return;
+        }
+        const VkImageMemoryBarrier after = MakeTransitionBarrier(
+            image, VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT,
+            VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_GENERAL,
+            VK_IMAGE_LAYOUT_GENERAL);
+        cmdbuf.PipelineBarrier(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
+                               VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, 0,
+                               {}, {}, after);
+    });
 }
 
 } // namespace Vulkan

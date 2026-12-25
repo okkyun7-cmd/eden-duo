@@ -432,6 +432,20 @@ target_link_libraries(video_core PRIVATE sirit::sirit)
 # Header-only stuff needed by all dependent targets
 target_link_libraries(video_core PUBLIC Vulkan::Headers Vulkan::UtilityHeaders GPUOpen::VulkanMemoryAllocator)
 
+# Eden Duo: ZeroFG (externals/zerofg, Apache-2.0 OR GPL-2.0-or-later; ZeroFG 1.3.0 as Peanuts Native 0.2.3 vendors it), a frame generation engine that needs no
+# Lossless.dll. Only its shipped SPIR-V is used, so no shader tools run at build time. Its include path names a directory that holds vulkan/vulkan.h; the
+# headers themselves come from Vulkan::Headers, linked below.
+set(ZEROFG_PREBUILT_SHADERS ON CACHE STRING "Use the shipped SPIR-V in shaders/prebuilt: AUTO, ON or OFF" FORCE)
+get_target_property(_eden_zerofg_vk_inc Vulkan::Headers INTERFACE_INCLUDE_DIRECTORIES)
+list(GET _eden_zerofg_vk_inc 0 _eden_zerofg_vk_inc)
+if(NOT _eden_zerofg_vk_inc)
+    set(_eden_zerofg_vk_inc "${PROJECT_SOURCE_DIR}/externals")   # (the headers still come from Vulkan::Headers)
+endif()
+set(ZEROFG_VULKAN_HEADERS_DIR "${_eden_zerofg_vk_inc}" CACHE PATH "The Vulkan headers for ZeroFG" FORCE)
+add_subdirectory(${PROJECT_SOURCE_DIR}/externals/zerofg ${CMAKE_BINARY_DIR}/externals/zerofg EXCLUDE_FROM_ALL)
+target_link_libraries(zerofg PRIVATE Vulkan::Headers)
+target_link_libraries(video_core PRIVATE zerofg)
+
 if (ENABLE_NSIGHT_AFTERMATH)
     if (NOT DEFINED ENV{NSIGHT_AFTERMATH_SDK})
         message(FATAL_ERROR "Environment variable NSIGHT_AFTERMATH_SDK has to be provided")

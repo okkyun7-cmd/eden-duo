@@ -124,6 +124,7 @@ abstract class SettingsItem(
             IntSetting.RENDERER_FRAME_GEN_QUEUE_TARGET.key,
             BooleanSetting.RENDERER_FRAME_GEN_FLOW_SCALE_AUTO.key,
             IntSetting.RENDERER_FRAME_GEN_FLOW_SCALE.key,
+            IntSetting.RENDERER_FRAME_GEN_BACKEND.key,
             IntSetting.RENDERER_FRAME_GEN_MODE.key,
             IntSetting.RENDERER_FRAME_GEN_STABLE_STICK_PCT.key,
             IntSetting.RENDERER_FRAME_GEN_STABLE_RELEASE_MS.key
@@ -658,6 +659,15 @@ abstract class SettingsItem(
                     BooleanSetting.RENDERER_FRAME_GEN,
                     titleId = R.string.frame_gen,
                     descriptionId = R.string.frame_gen_description
+                )
+            )
+            put(
+                SingleChoiceSetting(
+                    IntSetting.RENDERER_FRAME_GEN_BACKEND,
+                    titleId = R.string.frame_gen_backend,
+                    descriptionId = R.string.frame_gen_backend_description,
+                    choicesId = R.array.frameGenBackendNames,
+                    valuesId = R.array.frameGenBackendValues
                 )
             )
             put(

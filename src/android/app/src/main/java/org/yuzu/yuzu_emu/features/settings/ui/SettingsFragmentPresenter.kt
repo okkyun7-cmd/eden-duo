@@ -110,6 +110,7 @@ class SettingsFragmentPresenter(
             }
 
             add(BooleanSetting.RENDERER_FRAME_GEN.key)
+            add(IntSetting.RENDERER_FRAME_GEN_BACKEND.key)
             add(IntSetting.RENDERER_FRAME_GEN_MODE.key)
             if (IntSetting.RENDERER_FRAME_GEN_MODE.getInt(
                     getNeedsGlobalForKey(IntSetting.RENDERER_FRAME_GEN_MODE.key)

@@ -539,6 +539,18 @@ struct Values {
     SwitchableSetting<bool> frame_gen_dump_flow{linkage, false, "frame_gen_dump_flow",
                                                 Category::Renderer};
 
+    // Eden Duo: the frame generator. 0 LSFG (the player's Lossless.dll), 1 ZeroFG (built in, externals/zerofg)
+    SwitchableSetting<u32, true> frame_gen_backend{linkage,
+                                                   0,
+                                                   0,
+                                                   1,
+                                                   "frame_gen_backend",
+                                                   Category::Renderer,
+                                                   Specialization::Countable,
+                                                   true,
+                                                   false,
+                                                   &frame_gen};
+
     SwitchableSetting<u32, true> frame_gen_mode{linkage,
                                                 0,
                                                 0,

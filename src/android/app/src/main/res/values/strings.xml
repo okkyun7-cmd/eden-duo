@@ -398,6 +398,10 @@
     <string name="frame_gen_flow_scale_auto_description">Estimate motion at the resolution the game actually renders instead of the upscaled output. Costs nothing in accuracy, since upscaling adds no motion detail.</string>
     <string name="frame_gen_flow_scale">Motion estimation resolution</string>
     <string name="frame_gen_flow_scale_description">Resolution of the optical flow pass, as a fraction of the output. Lowering it is the cheapest way to reclaim performance.</string>
+    <string name="frame_gen_backend">Frame generator</string>
+    <string name="frame_gen_backend_description">LSFG uses your Lossless.dll (or the Duo DLL). ZeroFG is built in and needs no DLL. If ZeroFG cannot run on this GPU, frame generation stays off.</string>
+    <string name="frame_gen_backend_lsfg">LSFG (Lossless.dll)</string>
+    <string name="frame_gen_backend_zerofg">ZeroFG (built in)</string>
     <string name="frame_gen_mode">Frame generation mode</string>
     <string name="frame_gen_mode_description">Standard uses LSFG optical flow on every frame. Stable falls back to showing the real frame during rapid camera rotation or scene cuts to prevent ghosting.</string>
     <string name="frame_gen_mode_standard">LSFG Standard</string>

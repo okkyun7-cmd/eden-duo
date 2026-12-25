@@ -4,6 +4,7 @@
 #pragma once
 
 #include <chrono>
+#include <memory>
 #include <optional>
 
 #include "common/common_types.h"
@@ -11,6 +12,10 @@
 #include "video_core/renderer_vulkan/present/lsfg_chain.h"
 #include "video_core/renderer_vulkan/present/lsfg_shaders.h"
 #include "video_core/vulkan_common/vulkan_memory_allocator.h"
+
+namespace zerofg {
+class Interpolator;
+}
 
 namespace Vulkan {
 
@@ -46,6 +51,13 @@ private:
     void PollGpuTimestamps(const Device& device);
     void UpdateStableStickState();
     void DumpDebugImages(u64 count);
+
+    // Eden Duo: ZeroFG (externals/zerofg), the frame generator that needs no Lossless.dll (Settings frame_gen_backend 1)
+    [[nodiscard]] bool UseZeroFg() const;
+    bool BuildZeroFg(const Device& device, VkExtent2D extent, VkFormat format);
+    void FreeZeroFg();
+    void ProcessZeroFg(const Device& device, Frame* frame, VkFormat format);
+    void GenerateZeroFg(Frame* destination, size_t generation, VkFormat destination_format);
 
     MemoryAllocator& memory_allocator;
     Scheduler& scheduler;
@@ -100,6 +112,14 @@ private:
     u32 gpu_ts_samples{};
     f64 gpu_ts_shared_sum_ms{};
     f64 gpu_ts_gen_sum_ms{};
+
+    std::unique_ptr<zerofg::Interpolator> zfg;
+    std::array<std::optional<LsfgImage>, 2> zfg_inputs;
+    VkExtent2D zfg_extent{};
+    VkFormat zfg_format{VK_FORMAT_UNDEFINED};
+    VkFormat zfg_out_format{VK_FORMAT_UNDEFINED};
+    bool zfg_failed{};
+    bool zfg_logged_fail{};
 };
 
 } // namespace Vulkan

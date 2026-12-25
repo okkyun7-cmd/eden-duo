@@ -23,6 +23,7 @@ enum class IntSetting(override val key: String) : AbstractIntSetting {
     RENDERER_FRAME_GEN_TARGET_RATE("frame_gen_target_rate"),
     RENDERER_FRAME_GEN_QUEUE_TARGET("frame_gen_queue_target"),
     RENDERER_FRAME_GEN_FLOW_SCALE("frame_gen_flow_scale"),
+    RENDERER_FRAME_GEN_BACKEND("frame_gen_backend"),
     RENDERER_FRAME_GEN_MODE("frame_gen_mode"),
     RENDERER_FRAME_GEN_STABLE_STICK_PCT("frame_gen_stable_stick_pct"),
     RENDERER_FRAME_GEN_STABLE_RELEASE_MS("frame_gen_stable_release_ms"),

@@ -429,6 +429,31 @@ FN_MAX_LIMIT_LIST
         return features.features.shaderFloat64;
     }
 
+    /// Eden Duo (ZeroFG): the Vulkan instance, its version and the device limits ZeroFG asks for
+    VkInstance GetInstance() const {
+        return instance;
+    }
+    u32 InstanceApiVersion() const {
+        return instance_version;
+    }
+    bool IsShaderStorageImageExtendedFormatsEnabled() const {
+        return features.features.shaderStorageImageExtendedFormats;
+    }
+    u32 GetSubgroupSize() const {
+        return properties.subgroup_properties.subgroupSize;
+    }
+    u32 GetMinSubgroupSize() const {
+        return extensions.subgroup_size_control ? properties.subgroup_size_control.minSubgroupSize
+                                                : properties.subgroup_properties.subgroupSize;
+    }
+    u32 GetMaxSubgroupSizeControl() const {
+        return extensions.subgroup_size_control ? properties.subgroup_size_control.maxSubgroupSize
+                                                : properties.subgroup_properties.subgroupSize;
+    }
+    VkSubgroupFeatureFlags GetSubgroupSupportedOperations() const {
+        return properties.subgroup_properties.supportedOperations;
+    }
+
     /// Returns true if the device supports float16 natively.
     bool IsFloat16Supported() const {
         return features.shader_float16_int8.shaderFloat16;
