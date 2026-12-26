@@ -276,7 +276,8 @@ void RendererVulkan::Composite(std::span<const Tegra::FramebufferConfig> framebu
         VkImageView depth_view = VK_NULL_HANDLE;
         VkExtent2D depth_ext{};
         std::array<f32, 4> depth_rect{0.0f, 0.0f, 1.0f, 1.0f};
-        if (rasterizer.GetFgDepthSnapshot(depth_view, depth_ext) && layout.width > 0 &&
+        if (Settings::values.frame_gen.GetValue() &&
+            rasterizer.GetFgDepthSnapshot(depth_view, depth_ext) && layout.width > 0 &&
             layout.height > 0 && layout.screen.GetWidth() > 0 && layout.screen.GetHeight() > 0) {
             const f32 fw = static_cast<f32>(layout.width);
             const f32 fh = static_cast<f32>(layout.height);

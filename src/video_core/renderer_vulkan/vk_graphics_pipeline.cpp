@@ -577,17 +577,7 @@ bool GraphicsPipeline::ConfigureImpl(bool is_indexed) {
         prepare_stage(3);
     }
     if constexpr (Spec::enabled_stages[4]) {
-        constexpr u64 kSkyrimShadowMaskFsHash = 0xedb5f2b25fdedd1bULL;
-        const bool apply_skyrim_fix =
-            key.unique_hashes[5] == kSkyrimShadowMaskFsHash &&
-            Settings::values.skyrim_shadow_mask_fix.GetValue();
-        if (apply_skyrim_fix) {
-            buffer_cache.SetSkyrimShadowMaskFix(true);
-        }
         prepare_stage(4);
-        if (apply_skyrim_fix) {
-            buffer_cache.SetSkyrimShadowMaskFix(false);
-        }
     }
     if (buffer_cache.any_buffer_uploaded) {
         buffer_cache.runtime.PostCopyBarrier();

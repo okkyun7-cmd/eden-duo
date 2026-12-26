@@ -26,7 +26,9 @@ import android.hardware.SensorManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
+import android.os.Process
 import androidx.navigation.NavOptions
 import org.yuzu.yuzu_emu.fragments.EmulationFragment
 import org.yuzu.yuzu_emu.utils.CustomSettingsHandler
@@ -86,7 +88,11 @@ class EmulationActivity : AppCompatActivity(), SensorEventListener, InputManager
     private val gyro = FloatArray(3)
     private val accel = FloatArray(3)
     private var motionTimestamp: Long = 0
+    @Volatile
     private var flipMotionOrientation: Boolean = false
+    private var motionListenersRegistered: Boolean = false
+    private var motionThread: HandlerThread? = null
+    private var motionHandler: Handler? = null
 
     private val actionPause = "ACTION_EMULATOR_PAUSE"
     private val actionPlay = "ACTION_EMULATOR_PLAY"
@@ -596,16 +602,9 @@ class EmulationActivity : AppCompatActivity(), SensorEventListener, InputManager
             return
         }
 
-        val rotation = this.display?.rotation
-        if (rotation == Surface.ROTATION_90) {
-            flipMotionOrientation = true
-        }
-        if (rotation == Surface.ROTATION_270) {
-            flipMotionOrientation = false
-        }
-
+        val flip = flipMotionOrientation
         if (event.sensor.type == Sensor.TYPE_ACCELEROMETER) {
-            if (flipMotionOrientation) {
+            if (flip) {
                 accel[0] = event.values[1] / SensorManager.GRAVITY_EARTH
                 accel[1] = -event.values[0] / SensorManager.GRAVITY_EARTH
             } else {
@@ -616,7 +615,7 @@ class EmulationActivity : AppCompatActivity(), SensorEventListener, InputManager
         }
         if (event.sensor.type == Sensor.TYPE_GYROSCOPE) {
             // Investigate why sensor value is off by 6x
-            if (flipMotionOrientation) {
+            if (flip) {
                 gyro[0] = -event.values[1] / 6.0f
                 gyro[1] = event.values[0] / 6.0f
             } else {
@@ -915,21 +914,56 @@ class EmulationActivity : AppCompatActivity(), SensorEventListener, InputManager
         emulationViewModel.setProgramChanged(programIndex)
     }
 
+    private fun updateMotionOrientation() {
+        val rotation = this.display?.rotation
+        if (rotation == Surface.ROTATION_90) {
+            flipMotionOrientation = true
+        } else if (rotation == Surface.ROTATION_270) {
+            flipMotionOrientation = false
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        updateMotionOrientation()
+    }
+
     private fun startMotionSensorListener() {
+        if (motionListenersRegistered) return
+        val motionOn = try {
+            NativeConfig.getBoolean("motion_enabled", false)
+        } catch (_: Throwable) {
+            true
+        }
+        if (!motionOn) return
+        updateMotionOrientation()
         val sensorManager = this.getSystemService(Context.SENSOR_SERVICE) as SensorManager
         val gyroSensor = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
         val accelSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-        sensorManager.registerListener(this, gyroSensor, SensorManager.SENSOR_DELAY_GAME)
-        sensorManager.registerListener(this, accelSensor, SensorManager.SENSOR_DELAY_GAME)
+        if (gyroSensor == null && accelSensor == null) return
+        val thread = HandlerThread("MotionSensor", Process.THREAD_PRIORITY_BACKGROUND).apply {
+            start()
+        }
+        val handler = Handler(thread.looper)
+        motionThread = thread
+        motionHandler = handler
+        if (gyroSensor != null) {
+            sensorManager.registerListener(this, gyroSensor, SensorManager.SENSOR_DELAY_GAME, handler)
+        }
+        if (accelSensor != null) {
+            sensorManager.registerListener(this, accelSensor, SensorManager.SENSOR_DELAY_GAME, handler)
+        }
+        motionListenersRegistered = true
     }
 
     private fun stopMotionSensorListener() {
+        if (!motionListenersRegistered) return
+        motionListenersRegistered = false
         val sensorManager = this.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-        val gyroSensor = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
-        val accelSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-
-        sensorManager.unregisterListener(this, gyroSensor)
-        sensorManager.unregisterListener(this, accelSensor)
+        sensorManager.unregisterListener(this)
+        motionHandler = null
+        motionThread?.quitSafely()
+        motionThread = null
     }
 
     companion object {
