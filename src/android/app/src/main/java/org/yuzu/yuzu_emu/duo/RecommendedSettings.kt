@@ -31,6 +31,7 @@ object RecommendedSettings {
         BooleanSetting.TURNIP_EXP_CONDITIONAL_RENDERING,
         BooleanSetting.TURNIP_EXP_TIMELINE_SEMAPHORE,
         BooleanSetting.EXP_GPU_THREAD_PERFORMANCE_CORES,
+        BooleanSetting.EXP_PRIME_CORE_ISOLATION,
         BooleanSetting.TURNIP_TEXFAST,
         BooleanSetting.TURNIP_MIXED_RULES,
         BooleanSetting.TURNIP_BATCH_CLEARS,
@@ -44,8 +45,11 @@ object RecommendedSettings {
         BooleanSetting.CPU_IDLE_SPIN,
         BooleanSetting.VULKAN_LAZY_WORKER_WAKE,
         BooleanSetting.HOST_TIMING_HIGH_PRIORITY,
-        BooleanSetting.VULKAN_FEEDBACK_LOOP_SYSMEM,
-        BooleanSetting.LIMIT_PRESENT_30FPS
+        BooleanSetting.VULKAN_FEEDBACK_LOOP_SYSMEM
+    )
+
+    private val experimentalInts = listOf(
+        IntSetting.PRESENT_FPS_CAP
     )
 
     /** GPU Unswizzle's size options, back to their defaults with the global recommendation. */
@@ -173,6 +177,9 @@ object RecommendedSettings {
             for (setting in experimental) {
                 setting.setBoolean(setting.defaultValue)
             }
+            for (setting in experimentalInts) {
+                setting.setInt(setting.defaultValue)
+            }
             BooleanSetting.GPU_UNSWIZZLE_ENABLED.setBoolean(true)
             for (setting in unswizzleSizes) {
                 setting.setInt(setting.defaultValue)
@@ -187,6 +194,17 @@ object RecommendedSettings {
             val value = preset?.booleans?.get(setting)
             if (value != null) {
                 setting.setBoolean(value)
+            } else {
+                setting.global = true
+            }
+        }
+        for (setting in experimentalInts) {
+            if (!setting.isSwitchable) {
+                continue
+            }
+            val value = preset?.ints?.get(setting)
+            if (value != null) {
+                setting.setInt(value)
             } else {
                 setting.global = true
             }

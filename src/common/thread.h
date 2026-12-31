@@ -110,6 +110,7 @@ enum class ThreadPlacement : u32 {
 
 void SetCurrentThreadPriority(ThreadPriority new_priority);
 void SetCurrentThreadName(const char* name);
+void SetCurrentThreadToPrimeCore();
 void SetCurrentThreadToPerformanceCores();
 void SetCurrentThreadToEfficiencyCores();
 void SetCurrentThreadToEfficiencyCoresPinned();
@@ -117,6 +118,8 @@ void SetCurrentThreadToBackgroundWork();
 void SetCurrentThreadToAllCores();
 
 void RefreshThreadPolicies();
+void ReconfigureThreadPlacement();
 void PollThreadPolicies();
+void FlushThreadStartupLogs();
 
 } // namespace Common

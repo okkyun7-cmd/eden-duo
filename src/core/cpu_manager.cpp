@@ -177,7 +177,11 @@ void CpuManager::RunThread(std::stop_token token, std::size_t core) {
     std::string name = is_multicore ? ("CPUCore_" + std::to_string(core)) : std::string{"CPUThread"};
     Common::SetCurrentThreadName(name.c_str());
     Common::SetCurrentThreadPriority(Common::ThreadPriority::Critical);
-    Common::SetCurrentThreadToPerformanceCores();
+    if (core == 0) {
+        Common::SetCurrentThreadToPrimeCore();
+    } else {
+        Common::SetCurrentThreadToPerformanceCores();
+    }
     auto& data = core_data[core];
 #ifdef __ANDROID__
     // Eden Duo: attach to the JVM here, on this thread's own stack. HLE service code running on

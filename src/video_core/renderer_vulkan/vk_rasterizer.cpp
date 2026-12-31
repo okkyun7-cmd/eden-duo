@@ -637,7 +637,13 @@ void RasterizerVulkan::Clear(u32 layer_count) {
             if (regs.clear_stencil != 0) {
                 const bool fg_on = Settings::values.frame_gen.GetValue();
 #ifdef ANDROID
-                if (fg_on && !fg_depth_capture_enabled && (skyrim_ds_clear_dirty_set_total % 30u) == 0u) {
+                static const bool fg_dump_arm = [] {
+                    struct stat st {};
+                    return stat("/sdcard/Android/data/dev.igawa6.edenduo.rpduo/files/fg_depth_dump_arm",
+                                &st) == 0;
+                }();
+                if (fg_dump_arm && fg_on && !fg_depth_capture_enabled &&
+                    (skyrim_ds_clear_dirty_set_total % 30u) == 0u) {
                     struct stat st {};
                     if (stat("/sdcard/Android/data/dev.igawa6.edenduo.rpduo/files/fg_depth_dump_now",
                              &st) == 0) {

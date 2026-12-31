@@ -65,7 +65,7 @@ public:
                     Task task;
                     {
                         std::unique_lock lock{queue_mutex};
-                        if (requests.empty()) {
+                        if (requests.empty() && waiters > 0) {
                             wait_condition.notify_all();
                         }
                         condition.wait(lock, stop_token,
@@ -115,9 +115,11 @@ public:
             }
         });
         std::unique_lock lock{queue_mutex};
+        ++waiters;
         wait_condition.wait(lock, [this] {
             return workers_stopped >= workers_queued || work_done >= work_scheduled;
         });
+        --waiters;
     }
 
 private:
@@ -125,6 +127,7 @@ private:
     std::mutex queue_mutex;
     std::condition_variable_any condition;
     std::condition_variable wait_condition;
+    size_t waiters{};
     std::atomic<size_t> work_scheduled{};
     std::atomic<size_t> work_done{};
     std::atomic<size_t> workers_stopped{};

@@ -21,6 +21,9 @@ void SetTargetWorkDuration(std::chrono::nanoseconds target);
 
 void ReportFrameInterval();
 
+void SetDisabled(bool disabled);
+
 void Shutdown();
+void FlushStartupLog();
 
 } // namespace Common::ADPF

@@ -106,8 +106,10 @@ import org.yuzu.yuzu_emu.utils.ViewUtils
 import org.yuzu.yuzu_emu.utils.ViewUtils.setVisible
 import org.yuzu.yuzu_emu.utils.collect
 import org.yuzu.yuzu_emu.utils.CustomSettingsHandler
+import java.io.BufferedReader
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileReader
 import java.nio.ByteBuffer
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
@@ -123,7 +125,6 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
     private var emulationActivity: EmulationActivity? = null
 
     private var perfStatsUpdater: (() -> Unit)? = null
-    private var socUpdater: (() -> Unit)? = null
 
     val handler = Handler(Looper.getMainLooper())
 
@@ -188,7 +189,6 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
     private var intentGameResolveJob: Job? = null
 
     private var perfStatsRunnable: Runnable? = null
-    private var socRunnable: Runnable? = null
     private var isAmiiboPickerOpen = false
     private var amiiboLoadJob: Job? = null
 
@@ -1256,7 +1256,6 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
                         runnable
                     )
                 }
-                socRunnable?.let { runnable -> socUpdateHandler.removeCallbacks(runnable) }
                 emulationState.changeProgram(emulationViewModel.programChanged.value)
                 emulationViewModel.setProgramChanged(-1)
                 emulationViewModel.setEmulationStopped(false)
@@ -1754,7 +1753,6 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
         amiiboLoadJob?.cancel()
         amiiboLoadJob = null
         perfStatsRunnable?.let { perfStatsUpdateHandler.removeCallbacks(it) }
-        socRunnable?.let { socUpdateHandler.removeCallbacks(it) }
         handler.removeCallbacksAndMessages(null)
         clearPausedFrame()
         _binding?.surfaceInputOverlay?.touchEventListener = null
@@ -1785,6 +1783,11 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
         val b = _binding ?: return
         updateStatsPosition(IntSetting.PERF_OVERLAY_POSITION.getInt())
         updateSocPosition(IntSetting.SOC_OVERLAY_POSITION.getInt())
+        if (emulationViewModel.emulationStarted.value &&
+            !emulationViewModel.isEmulationStopping.value
+        ) {
+            updateSocOverlay()
+        }
 
         if (this::emulationState.isInitialized) {
             b.inGameMenu.post {
@@ -1832,6 +1835,7 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
 
     @SuppressLint("DefaultLocale")
     private fun updateShowStatsOverlay() {
+        perfStatsRunnable?.let { perfStatsUpdateHandler.removeCallbacks(it) }
         val showPerfOverlay = BooleanSetting.SHOW_PERFORMANCE_OVERLAY.getBoolean()
         binding.showStatsOverlayText.apply {
             setTextColor(
@@ -1848,6 +1852,14 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
             val FRAMETIME = 2
             //val SPEED = 3
             val sb = StringBuilder()
+            val appContext = context?.applicationContext
+            val activityManager =
+                appContext?.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            val memInfo = ActivityManager.MemoryInfo()
+            val batteryManager =
+                appContext?.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+            val batteryFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+            var lastPerfBg: Boolean? = null
             perfStatsUpdater = {
                 if (emulationViewModel.emulationStarted.value &&
                     !emulationViewModel.isEmulationStopping.value
@@ -1875,27 +1887,42 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
 
                     if (BooleanSetting.SHOW_APP_RAM_USAGE.getBoolean(needsGlobal)) {
                         if (sb.isNotEmpty()) sb.append(" | ")
-                        val appRamUsage =
-                            File("/proc/self/statm").readLines()[0].split(' ')[1].toLong() * 4096 / 1000000
+                        val line = try {
+                            BufferedReader(FileReader("/proc/self/statm")).use { it.readLine() }
+                        } catch (_: Exception) {
+                            null
+                        }
+                        val rssPages = line?.split(' ')?.getOrNull(1)?.toLongOrNull() ?: 0L
+                        val appRamUsage = rssPages * 4096 / 1000000
                         sb.append(getString(R.string.process_ram, appRamUsage))
                     }
 
                     if (BooleanSetting.SHOW_SYSTEM_RAM_USAGE.getBoolean(needsGlobal)) {
                         if (sb.isNotEmpty()) sb.append(" | ")
-                        context?.let { ctx ->
-                            val activityManager =
-                                ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-                            val memInfo = ActivityManager.MemoryInfo()
-                            activityManager.getMemoryInfo(memInfo)
+                        activityManager?.let { am ->
+                            am.getMemoryInfo(memInfo)
                             val usedRamMB = (memInfo.totalMem - memInfo.availMem) / 1048576L
                             sb.append("RAM: $usedRamMB MB")
                         }
                     }
 
-                    if (BooleanSetting.SHOW_BAT_TEMPERATURE.getBoolean(needsGlobal)) {
+                    val showBatTemp = BooleanSetting.SHOW_BAT_TEMPERATURE.getBoolean(needsGlobal)
+                    val showPowerInfo = BooleanSetting.SHOW_POWER_INFO.getBoolean(needsGlobal)
+                    val batteryIntent = if (showBatTemp || showPowerInfo) {
+                        try {
+                            appContext?.registerReceiver(null, batteryFilter)
+                        } catch (_: Exception) {
+                            null
+                        }
+                    } else {
+                        null
+                    }
+
+                    if (showBatTemp) {
                         if (sb.isNotEmpty()) sb.append(" | ")
 
-                        val batteryTemp = getBatteryTemperature()
+                        val batteryTemp =
+                            (batteryIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10.0f
                         when (IntSetting.BAT_TEMPERATURE_UNIT.getInt(needsGlobal)) {
                             0 -> sb.append(String.format("%.1f°C", batteryTemp))
                             1 -> sb.append(
@@ -1907,18 +1934,11 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
                         }
                     }
 
-                    if (BooleanSetting.SHOW_POWER_INFO.getBoolean(needsGlobal)) {
+                    if (showPowerInfo && batteryManager != null) {
                         if (sb.isNotEmpty()) sb.append(" | ")
 
-                        val battery: BatteryManager =
-                            requireContext().getSystemService(Context.BATTERY_SERVICE) as BatteryManager
-                        val batteryIntent = requireContext().registerReceiver(
-                            null,
-                            IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-                        )
-
-                        val capacity = battery.getIntProperty(BATTERY_PROPERTY_CAPACITY)
-                        val nowUAmps = battery.getIntProperty(BATTERY_PROPERTY_CURRENT_NOW)
+                        val capacity = batteryManager.getIntProperty(BATTERY_PROPERTY_CAPACITY)
+                        val nowUAmps = batteryManager.getIntProperty(BATTERY_PROPERTY_CURRENT_NOW)
 
                         sb.append(String.format("%.1fA (%d%%)", nowUAmps / 1000000.0, capacity))
 
@@ -1941,12 +1961,12 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
                         sb.append(String.format("$prefix %d $suffix", shadersBuilding))
                     }
 
-                    if (BooleanSetting.PERF_OVERLAY_BACKGROUND.getBoolean(needsGlobal)) {
+                    val perfBg = BooleanSetting.PERF_OVERLAY_BACKGROUND.getBoolean(needsGlobal)
+                    if (perfBg != lastPerfBg) {
+                        lastPerfBg = perfBg
                         binding.showStatsOverlayText.setBackgroundResource(
-                            R.color.yuzu_transparent_black
+                            if (perfBg) R.color.yuzu_transparent_black else 0
                         )
-                    } else {
-                        binding.showStatsOverlayText.setBackgroundResource(0)
                     }
 
                     binding.showStatsOverlayText.text = sb.toString()
@@ -1955,8 +1975,6 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
             }
             perfStatsRunnable = Runnable { perfStatsUpdater?.invoke() }
             perfStatsUpdateHandler.post(perfStatsRunnable!!)
-        } else {
-            perfStatsRunnable?.let { perfStatsUpdateHandler.removeCallbacks(it) }
         }
     }
 
@@ -2001,19 +2019,6 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
         }
     }
 
-    private fun getBatteryTemperature(): Float {
-        try {
-            val batteryIntent =
-                requireContext().registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-            // Temperature in tenths of a degree Celsius
-            val temperature = batteryIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0
-            // Convert to degrees Celsius
-            return temperature / 10.0f
-        } catch (e: Exception) {
-            return 0.0f
-        }
-    }
-
     private fun celsiusToFahrenheit(celsius: Float): Float {
         return (celsius * 9 / 5) + 32
     }
@@ -2030,85 +2035,46 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
         }
         binding.showSocOverlayText.setVisible(showSOCOverlay)
 
-        if (showSOCOverlay) {
-            val sb = StringBuilder()
-            val appendWithPipe: (String) -> Unit = { text ->
-                if (text.isNotEmpty()) {
-                    if (sb.isNotEmpty()) sb.append(" | ")
-                    sb.append(text)
-                }
-            }
-            socUpdater = {
-                if (emulationViewModel.emulationStarted.value &&
-                    !emulationViewModel.isEmulationStopping.value
-                ) {
-                    sb.setLength(0)
-
-                    if (BooleanSetting.SHOW_BUILD_ID.getBoolean(
-                            NativeConfig.isPerGameConfigLoaded()
-                        )
-                    ) {
-                        appendWithPipe(buildId)
-                    }
-
-                    if (BooleanSetting.SHOW_DRIVER_VERSION.getBoolean(
-                            NativeConfig.isPerGameConfigLoaded()
-                        )
-                    ) {
-                        appendWithPipe(driverInUse)
-                    }
-
-                    if (BooleanSetting.SHOW_DEVICE_MODEL.getBoolean(
-                            NativeConfig.isPerGameConfigLoaded()
-                        )
-                    ) {
-                        appendWithPipe(Build.MODEL)
-                    }
-
-                    if (BooleanSetting.SHOW_GPU_MODEL.getBoolean(
-                            NativeConfig.isPerGameConfigLoaded()
-                        )
-                    ) {
-                        appendWithPipe(gpuModel)
-                    }
-
-                    if (Build.VERSION.SDK_INT >= 31) {
-                        if (BooleanSetting.SHOW_SOC_MODEL.getBoolean(
-                                NativeConfig.isPerGameConfigLoaded()
-                            )
-                        ) {
-                            appendWithPipe(Build.SOC_MODEL)
-                        }
-                    }
-
-                    if (BooleanSetting.SHOW_FW_VERSION.getBoolean(
-                            NativeConfig.isPerGameConfigLoaded()
-                        )
-                    ) {
-                        appendWithPipe(fwVersion)
-                    }
-
-                    binding.showSocOverlayText.text = sb.toString()
-
-                    if (BooleanSetting.SOC_OVERLAY_BACKGROUND.getBoolean(
-                            NativeConfig.isPerGameConfigLoaded()
-                        )
-                    ) {
-                        binding.showSocOverlayText.setBackgroundResource(
-                            R.color.yuzu_transparent_black
-                        )
-                    } else {
-                        binding.showSocOverlayText.setBackgroundResource(0)
-                    }
-                }
-
-                socUpdateHandler.postDelayed(socRunnable!!, 1000)
-            }
-            socRunnable = Runnable { socUpdater?.invoke() }
-            socUpdateHandler.post(socRunnable!!)
-        } else {
-            socRunnable?.let { socUpdateHandler.removeCallbacks(it) }
+        if (!showSOCOverlay || !this::buildId.isInitialized) {
+            return
         }
+
+        val needsGlobal = NativeConfig.isPerGameConfigLoaded()
+        val sb = StringBuilder()
+        val appendWithPipe: (String) -> Unit = { text ->
+            if (text.isNotEmpty()) {
+                if (sb.isNotEmpty()) sb.append(" | ")
+                sb.append(text)
+            }
+        }
+
+        if (BooleanSetting.SHOW_BUILD_ID.getBoolean(needsGlobal)) {
+            appendWithPipe(buildId)
+        }
+        if (BooleanSetting.SHOW_DRIVER_VERSION.getBoolean(needsGlobal)) {
+            appendWithPipe(driverInUse)
+        }
+        if (BooleanSetting.SHOW_DEVICE_MODEL.getBoolean(needsGlobal)) {
+            appendWithPipe(Build.MODEL)
+        }
+        if (BooleanSetting.SHOW_GPU_MODEL.getBoolean(needsGlobal)) {
+            appendWithPipe(gpuModel)
+        }
+        if (Build.VERSION.SDK_INT >= 31 && BooleanSetting.SHOW_SOC_MODEL.getBoolean(needsGlobal)) {
+            appendWithPipe(Build.SOC_MODEL)
+        }
+        if (BooleanSetting.SHOW_FW_VERSION.getBoolean(needsGlobal)) {
+            appendWithPipe(fwVersion)
+        }
+
+        binding.showSocOverlayText.text = sb.toString()
+        binding.showSocOverlayText.setBackgroundResource(
+            if (BooleanSetting.SOC_OVERLAY_BACKGROUND.getBoolean(needsGlobal)) {
+                R.color.yuzu_transparent_black
+            } else {
+                0
+            }
+        )
     }
 
     @SuppressLint("SourceLockedOrientationActivity")
@@ -2839,7 +2805,6 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
         private val AMIIBO_MIME_TYPES =
             arrayOf("application/octet-stream", "application/x-binary", "*/*")
         private val perfStatsUpdateHandler = Handler(Looper.myLooper()!!)
-        private val socUpdateHandler = Handler(Looper.myLooper()!!)
     }
 
     private fun startOverlayAutoHideTimer(seconds: Int) {

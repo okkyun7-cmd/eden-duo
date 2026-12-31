@@ -78,6 +78,7 @@ enum class IntSetting(override val key: String) : AbstractIntSetting {
     OVERLAY_GRID_SIZE("overlay_grid_size"),
     GPU_LOG_RING_BUFFER_SIZE("gpu_log_ring_buffer_size"),
     ANDROID_PIPELINE_WORKERS("pipeline_worker_count"),
+    PRESENT_FPS_CAP("present_fps_cap"),
 
     // Eden Duo: Graphics -> Dual screen
     COMPANION_RATIO("companion_ratio"),

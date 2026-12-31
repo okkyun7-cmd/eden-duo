@@ -14,6 +14,7 @@
 #include "common/error.h"
 #include "common/logging.h"
 #include "common/assert.h"
+#include "common/settings.h"
 #include "common/thread.h"
 #ifdef __APPLE__
 #include <mach/mach.h>
@@ -105,6 +106,8 @@ enum class CoreGroup {
     Unrestricted,
     Performance,
     Efficiency,
+    Prime,
+    NonPrime,
 };
 
 struct ThreadPolicy {
@@ -125,8 +128,13 @@ struct CpuTopologyState {
     cpu_set_t allowed{};
     cpu_set_t performance{};
     cpu_set_t efficiency{};
+    cpu_set_t prime{};
+    cpu_set_t non_prime{};
     bool separated = false;
+    bool prime_isolated = false;
+    bool prime_isolation_setting = false;
     bool initialized = false;
+    std::string startup_log;
 
     pid_t canary_tid = 0;
     cpu_set_t canary_mask{};
@@ -240,11 +248,16 @@ bool MidrsAreDistinct(const std::vector<CoreInfo>& cores) {
 void ComputeTopologyLocked(CpuTopologyState& state) {
     state.initialized = true;
     state.separated = false;
+    state.prime_isolated = false;
+    state.prime_isolation_setting = Settings::values.exp_prime_core_isolation.GetValue();
     CPU_ZERO(&state.allowed);
     CPU_ZERO(&state.performance);
     CPU_ZERO(&state.efficiency);
+    CPU_ZERO(&state.prime);
+    CPU_ZERO(&state.non_prime);
 
     if (sched_getaffinity(getpid(), sizeof(state.allowed), &state.allowed) != 0) {
+        ::Common::ADPF::SetDisabled(false);
         LOG_WARNING(Common, "Could not query process CPU affinity: {}",
                     ::Common::GetLastErrorMsg());
         return;
@@ -259,11 +272,13 @@ void ComputeTopologyLocked(CpuTopologyState& state) {
         }
     }
     if (cores.empty()) {
+        ::Common::ADPF::SetDisabled(false);
         LOG_WARNING(Common, "Could not determine CPU topology, thread placement is disabled");
         return;
     }
 
     if (WeightsAreUniform(cores)) {
+        ::Common::ADPF::SetDisabled(false);
         if (MidrsAreDistinct(cores)) {
             LOG_WARNING(Common, "CPU clusters differ but rank identically, thread placement is "
                                 "disabled");
@@ -292,6 +307,7 @@ void ComputeTopologyLocked(CpuTopologyState& state) {
         ++taken;
     }
     if (taken == 0) {
+        ::Common::ADPF::SetDisabled(false);
         return;
     }
 
@@ -302,9 +318,28 @@ void ComputeTopologyLocked(CpuTopologyState& state) {
     }
 
     state.separated = CPU_COUNT(&state.efficiency) > 0;
-    LOG_INFO(Common, "CPU topology: {} performance cores, {} efficiency cores, separation {}",
-             CPU_COUNT(&state.performance), CPU_COUNT(&state.efficiency),
-             state.separated ? "enabled" : "unavailable");
+    // General fallback when no efficiency cores are present in the allowed cpuset:
+    // if there are at least 5 cores and a single strictly faster prime core, isolate that
+    // prime core for CPUCore_0, keep all other threads on the remaining >=4 cores, and disable
+    // ADPF so its shared hint session does not contend with explicit core affinity.
+    if (!state.separated && state.prime_isolation_setting && cores.size() >= 5 &&
+        cores[0].weight > cores[1].weight) {
+        const s32 prime_cpu = cores[0].cpu;
+        CPU_SET(prime_cpu, &state.prime);
+        for (const auto& core : cores) {
+            if (core.cpu != prime_cpu) {
+                CPU_SET(core.cpu, &state.non_prime);
+            }
+        }
+        state.prime_isolated = CPU_COUNT(&state.prime) == 1 && CPU_COUNT(&state.non_prime) >= 4;
+    }
+    ::Common::ADPF::SetDisabled(state.prime_isolated);
+    state.startup_log = "CPU topology: " + std::to_string(CPU_COUNT(&state.performance)) +
+                        " performance cores, " + std::to_string(CPU_COUNT(&state.efficiency)) +
+                        " efficiency cores, separation " +
+                        (state.separated ? "enabled" : "unavailable") + "; prime isolation " +
+                        (state.prime_isolated ? "enabled" : "disabled");
+    LOG_INFO(Common, "{}", state.startup_log);
 }
 
 void EnsureTopologyLocked(CpuTopologyState& state) {
@@ -330,9 +365,12 @@ void RefreshTopologyLocked(CpuTopologyState& state) {
 
 bool ApplyCoreGroupLocked(CpuTopologyState& state, pid_t tid, CoreGroup group,
                           bool* gone = nullptr) {
-    const bool restrict_group = group != CoreGroup::Unrestricted && state.separated;
     const cpu_set_t* mask = &state.allowed;
-    if (restrict_group) {
+    if (group == CoreGroup::Prime && state.prime_isolated) {
+        mask = &state.prime;
+    } else if (group == CoreGroup::NonPrime && state.prime_isolated) {
+        mask = &state.non_prime;
+    } else if (group != CoreGroup::Unrestricted && state.separated) {
         mask = group == CoreGroup::Performance ? &state.performance : &state.efficiency;
     }
     if (CPU_COUNT(mask) == 0) {
@@ -365,7 +403,7 @@ bool KernelPreservesRequestedAffinity() {
 
 void SnapshotCanaryLocked(CpuTopologyState& state) {
     state.canary_valid = false;
-    if (!state.separated) {
+    if (!state.separated && !state.prime_isolated) {
         return;
     }
     for (const auto& policy : state.policies) {
@@ -424,6 +462,30 @@ void SetCurrentThreadCoreGroup(CoreGroup group) {
     if (!state.canary_valid) {
         SnapshotCanaryLocked(state);
     }
+}
+
+bool IsPrimeIsolated() {
+    CpuTopologyState& state = State();
+    std::scoped_lock lock{state.topology_mutex};
+    EnsureTopologyLocked(state);
+    return state.prime_isolated;
+}
+
+void ReapplyPoliciesLocked(CpuTopologyState& state) {
+    std::scoped_lock policy_lock{state.policy_mutex};
+    std::erase_if(state.policies, [&state](const ThreadPolicy& policy) {
+        bool gone = false;
+        if (policy.has_nice &&
+            setpriority(PRIO_PROCESS, static_cast<id_t>(policy.tid), policy.nice_value) != 0 &&
+            errno == ESRCH) {
+            gone = true;
+        }
+        if (!gone) {
+            ApplyCoreGroupLocked(state, policy.tid, policy.group, &gone);
+        }
+        return gone;
+    });
+    SnapshotCanaryLocked(state);
 }
 
 void RememberCurrentThreadNice(pid_t tid, s32 nice_value) {
@@ -539,8 +601,22 @@ void SetCurrentThreadName(const char* name) {
 #endif
 }
 
+void SetCurrentThreadToPrimeCore() {
+#if defined(__ANDROID__)
+    if (IsPrimeIsolated()) {
+        SetCurrentThreadCoreGroup(CoreGroup::Prime);
+        return;
+    }
+    SetCurrentThreadToPerformanceCores();
+#endif
+}
+
 void SetCurrentThreadToPerformanceCores() {
 #if defined(__ANDROID__)
+    if (IsPrimeIsolated()) {
+        SetCurrentThreadCoreGroup(CoreGroup::NonPrime);
+        return;
+    }
     if (ADPF::AddCurrentThread(ADPF::Session::Render)) {
         SetCurrentThreadCoreGroup(CoreGroup::Unrestricted);
         return;
@@ -551,6 +627,10 @@ void SetCurrentThreadToPerformanceCores() {
 
 void SetCurrentThreadToEfficiencyCores() {
 #if defined(__ANDROID__)
+    if (IsPrimeIsolated()) {
+        SetCurrentThreadCoreGroup(CoreGroup::NonPrime);
+        return;
+    }
     if (ADPF::AddCurrentThread(ADPF::Session::Background)) {
         SetCurrentThreadCoreGroup(CoreGroup::Unrestricted);
         return;
@@ -561,6 +641,10 @@ void SetCurrentThreadToEfficiencyCores() {
 
 void SetCurrentThreadToEfficiencyCoresPinned() {
 #if defined(__ANDROID__)
+    if (IsPrimeIsolated()) {
+        SetCurrentThreadCoreGroup(CoreGroup::NonPrime);
+        return;
+    }
     ADPF::AddCurrentThread(ADPF::Session::Background);
     SetCurrentThreadCoreGroup(CoreGroup::Efficiency);
 #endif
@@ -568,6 +652,10 @@ void SetCurrentThreadToEfficiencyCoresPinned() {
 
 void SetCurrentThreadToBackgroundWork() {
 #if defined(__ANDROID__)
+    if (IsPrimeIsolated()) {
+        SetCurrentThreadCoreGroup(CoreGroup::NonPrime);
+        return;
+    }
     ADPF::AddCurrentThread(ADPF::Session::Background);
     SetCurrentThreadCoreGroup(CoreGroup::Unrestricted);
 #endif
@@ -580,26 +668,40 @@ void SetCurrentThreadToAllCores() {
 #endif
 }
 
+void FlushThreadStartupLogs() {
+#if defined(__ANDROID__)
+    CpuTopologyState& state = State();
+    std::string msg;
+    {
+        std::scoped_lock lock{state.topology_mutex};
+        EnsureTopologyLocked(state);
+        msg = state.startup_log;
+    }
+    ADPF::FlushStartupLog();
+    if (!msg.empty()) {
+        LOG_INFO(Common, "{}", msg);
+    }
+#endif
+}
+
+void ReconfigureThreadPlacement() {
+#if defined(__ANDROID__)
+    CpuTopologyState& state = State();
+    std::scoped_lock topology_lock{state.topology_mutex};
+    const bool prime_setting = Settings::values.exp_prime_core_isolation.GetValue();
+    if (!state.initialized || state.prime_isolation_setting != prime_setting) {
+        ComputeTopologyLocked(state);
+        ReapplyPoliciesLocked(state);
+    }
+#endif
+}
+
 void RefreshThreadPolicies() {
 #if defined(__ANDROID__)
     CpuTopologyState& state = State();
     std::scoped_lock topology_lock{state.topology_mutex};
     RefreshTopologyLocked(state);
-
-    std::scoped_lock policy_lock{state.policy_mutex};
-    std::erase_if(state.policies, [&state](const ThreadPolicy& policy) {
-        bool gone = false;
-        if (policy.has_nice &&
-            setpriority(PRIO_PROCESS, static_cast<id_t>(policy.tid), policy.nice_value) != 0 &&
-            errno == ESRCH) {
-            gone = true;
-        }
-        if (!gone) {
-            ApplyCoreGroupLocked(state, policy.tid, policy.group, &gone);
-        }
-        return gone;
-    });
-    SnapshotCanaryLocked(state);
+    ReapplyPoliciesLocked(state);
 #endif
 }
 

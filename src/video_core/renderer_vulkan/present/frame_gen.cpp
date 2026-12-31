@@ -851,7 +851,11 @@ void FrameGen::Process(const Device& device, Frame* frame, VkFormat format,
 
     const bool is_duo_dll = VideoCore::FrameGen::IsDuoDropinDll();
 #ifdef __ANDROID__
-    if ((count % 30u) == 0u && !duo_depth_dump_on) {
+    static const bool duo_dump_arm = [] {
+        struct stat st {};
+        return stat("/sdcard/Android/data/dev.igawa6.edenduo.rpduo/files/fg_depth_dump_arm", &st) == 0;
+    }();
+    if (duo_dump_arm && (count % 30u) == 0u && !duo_depth_dump_on) {
         struct stat st {};
         if (stat("/sdcard/Android/data/dev.igawa6.edenduo.rpduo/files/fg_depth_dump_now", &st) == 0) {
             duo_depth_dump_on = true;

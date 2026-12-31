@@ -717,6 +717,12 @@ struct Values {
     // Driver independent; read when the GPU thread starts (game launch).
     SwitchableSetting<bool> exp_gpu_thread_performance_cores{
         linkage, true, "exp_gpu_thread_performance_cores", Category::RendererAdvanced};
+    // Eden Duo: when the allowed CPU set has no efficiency cores and a single strictly faster
+    // prime core (at least 5 cores), pin CPUCore_0 to the prime core, place all other threads on
+    // the remaining cores, and disable ADPF to avoid scheduling contention. No effect when
+    // efficiency cores are present. Applied on game launch; on by default.
+    SwitchableSetting<bool> exp_prime_core_isolation{
+        linkage, true, "exp_prime_core_isolation", Category::RendererAdvanced};
     // Turnip Duo v7.6+ "texfast" (no anisotropy, nearest mip, +LOD bias). The driver reads
     // TU_Z_TEXFAST once per process, so this is global only and applies after an app restart.
     // true = driver default (on); false exports TU_Z_TEXFAST=0 at app start.
@@ -787,17 +793,17 @@ struct Values {
     // On by default: fixed BotW's shrine fog and touches only those passes.
     SwitchableSetting<bool> vulkan_feedback_loop_sysmem{linkage, true, "vulkan_feedback_loop_sysmem",
                                                         Category::RendererAdvanced};
-    // Eden Duo: low-latency 30 fps cap (33.333 ms pacing) applied after submitting the frame to
-    // PresentManager (so present_queue does not build up latency) and before signaling frame end.
-    // Automatically skipped when built-in frame generation is enabled. Per game, runtime
-    // modifiable, off by default.
-    SwitchableSetting<bool> limit_present_30fps{linkage,
-                                                false,
-                                                "limit_present_30fps",
-                                                Category::RendererAdvanced,
-                                                Specialization::Default,
-                                                true,
-                                                true};
+    // Eden Duo: low-latency drift-free present FPS cap (0 = unlimited, 30 = 30 fps, 40 = 40 fps)
+    // applied after submitting the frame to PresentManager (so present_queue does not build up
+    // latency) and before signaling frame end. Automatically skipped when built-in frame generation
+    // is enabled. Per game, runtime modifiable, 0 (unlimited) by default.
+    SwitchableSetting<s32> present_fps_cap{linkage,
+                                           0,
+                                           "present_fps_cap",
+                                           Category::RendererAdvanced,
+                                           Specialization::Default,
+                                           true,
+                                           true};
 
     SwitchableSetting<bool> barrier_feedback_loops{linkage, true, "barrier_feedback_loops",
                                                    Category::RendererAdvanced};

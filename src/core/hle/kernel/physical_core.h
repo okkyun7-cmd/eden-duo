@@ -70,6 +70,7 @@ private:
     Core::ArmInterface* m_arm_interface{};
     KThread* m_current_thread{};
     std::atomic<bool> m_is_interrupted{}; // (Eden Duo: atomic, read by Idle()'s spin outside m_guard)
+    bool m_waiting{};                     // guarded by m_guard
     bool m_is_single_core{};
 };
 

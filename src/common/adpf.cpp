@@ -10,6 +10,7 @@
 #include <atomic>
 #include <cstdint>
 #include <mutex>
+#include <string>
 #include <vector>
 
 #include <dlfcn.h>
@@ -44,6 +45,7 @@ struct Api {
     PFN_SetPowerEfficiency set_power_efficiency = nullptr;
     AHintManager* manager = nullptr;
     bool usable = false;
+    std::string startup_log;
 };
 
 const Api& Resolve() {
@@ -51,7 +53,8 @@ const Api& Resolve() {
         Api resolved;
         void* library = dlopen("libandroid.so", RTLD_NOW);
         if (library == nullptr) {
-            LOG_INFO(Common, "libandroid.so unavailable, ADPF is disabled");
+            resolved.startup_log = "libandroid.so unavailable, ADPF is disabled";
+            LOG_INFO(Common, "{}", resolved.startup_log);
             return resolved;
         }
         const auto load = [library](const char* name) { return dlsym(library, name); };
@@ -73,20 +76,24 @@ const Api& Resolve() {
         if (resolved.get_manager == nullptr || resolved.create_session == nullptr ||
             resolved.close_session == nullptr || resolved.update_target == nullptr ||
             resolved.report_actual == nullptr) {
-            LOG_INFO(Common, "Performance hint API not exported, ADPF is disabled");
+            resolved.startup_log = "Performance hint API not exported, ADPF is disabled";
+            LOG_INFO(Common, "{}", resolved.startup_log);
             return resolved;
         }
 
         resolved.manager = resolved.get_manager();
         if (resolved.manager == nullptr) {
-            LOG_INFO(Common, "Device does not provide a performance hint manager");
+            resolved.startup_log = "Device does not provide a performance hint manager";
+            LOG_INFO(Common, "{}", resolved.startup_log);
             return resolved;
         }
 
         resolved.usable = true;
-        LOG_INFO(Common, "ADPF available, setThreads {}, power efficiency {}",
-                 resolved.set_threads != nullptr ? "yes" : "no",
-                 resolved.set_power_efficiency != nullptr ? "yes" : "no");
+        resolved.startup_log = std::string{"ADPF available, setThreads "} +
+                               (resolved.set_threads != nullptr ? "yes" : "no") +
+                               ", power efficiency " +
+                               (resolved.set_power_efficiency != nullptr ? "yes" : "no");
+        LOG_INFO(Common, "{}", resolved.startup_log);
         return resolved;
     }();
     return api;
@@ -104,6 +111,8 @@ std::array<SessionState, 2> g_sessions;
 constexpr s64 MAX_REPORTED_TARGETS = 4;
 
 std::atomic<s64> g_target_ns{DEFAULT_TARGET.count()};
+std::atomic<bool> g_disabled{false};
+std::atomic<bool> g_has_active_session{false};
 thread_local std::chrono::steady_clock::time_point t_last_frame{};
 
 SessionState& StateOf(Session session) {
@@ -169,12 +178,16 @@ bool SyncLocked(Session session, SessionState& state) {
     }
     CloseLocked(state);
     state.handle = replacement;
+    g_has_active_session.store(true, std::memory_order_release);
     return true;
 }
 
 } // Anonymous namespace
 
 bool IsSessionSupported(Session session) {
+    if (g_disabled.load(std::memory_order_relaxed)) {
+        return false;
+    }
     const Api& api = Resolve();
     if (!api.usable) {
         return false;
@@ -187,7 +200,7 @@ bool IsSessionSupported(Session session) {
 }
 
 bool AddCurrentThread(Session session) {
-    if (!IsSessionSupported(session)) {
+    if (g_disabled.load(std::memory_order_relaxed) || !IsSessionSupported(session)) {
         return false;
     }
 
@@ -222,7 +235,7 @@ bool AddCurrentThread(Session session) {
 }
 
 void RemoveCurrentThread() {
-    if (!Resolve().usable) {
+    if (g_disabled.load(std::memory_order_relaxed) || !Resolve().usable) {
         return;
     }
     const pid_t tid = gettid();
@@ -236,6 +249,9 @@ void RemoveCurrentThread() {
 }
 
 void SetTargetWorkDuration(std::chrono::nanoseconds target) {
+    if (g_disabled.load(std::memory_order_relaxed)) {
+        return;
+    }
     const Api& api = Resolve();
     if (!api.usable || target.count() <= 0) {
         return;
@@ -251,6 +267,9 @@ void SetTargetWorkDuration(std::chrono::nanoseconds target) {
 }
 
 void ReportFrameInterval() {
+    if (g_disabled.load(std::memory_order_relaxed)) {
+        return;
+    }
     const Api& api = Resolve();
     if (!api.usable) {
         return;
@@ -278,7 +297,18 @@ void ReportFrameInterval() {
     }
 }
 
+void SetDisabled(bool disabled) {
+    const bool prev = g_disabled.exchange(disabled, std::memory_order_relaxed);
+    if (disabled && !prev && g_has_active_session.load(std::memory_order_acquire)) {
+        Shutdown();
+    }
+}
+
 void Shutdown() {
+    if (g_disabled.load(std::memory_order_relaxed) &&
+        !g_has_active_session.load(std::memory_order_acquire)) {
+        return;
+    }
     if (!Resolve().usable) {
         return;
     }
@@ -287,6 +317,18 @@ void Shutdown() {
         CloseLocked(state);
         state.threads.clear();
         state.unsupported = false;
+    }
+    g_has_active_session.store(false, std::memory_order_release);
+}
+
+void FlushStartupLog() {
+    if (g_disabled.load(std::memory_order_relaxed)) {
+        LOG_INFO(Common, "ADPF disabled while prime core isolation is active");
+        return;
+    }
+    const Api& api = Resolve();
+    if (!api.startup_log.empty()) {
+        LOG_INFO(Common, "{}", api.startup_log);
     }
 }
 
@@ -310,7 +352,10 @@ void SetTargetWorkDuration(std::chrono::nanoseconds) {}
 
 void ReportFrameInterval() {}
 
+void SetDisabled(bool) {}
+
 void Shutdown() {}
+void FlushStartupLog() {}
 
 } // namespace Common::ADPF
 

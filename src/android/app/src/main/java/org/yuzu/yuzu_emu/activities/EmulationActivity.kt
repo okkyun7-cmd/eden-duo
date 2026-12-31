@@ -945,6 +945,7 @@ class EmulationActivity : AppCompatActivity(), SensorEventListener, InputManager
             start()
         }
         val handler = Handler(thread.looper)
+        handler.post { NativeLibrary.setCurrentThreadToEfficiencyCores() }
         motionThread = thread
         motionHandler = handler
         if (gyroSensor != null) {

@@ -316,24 +316,22 @@ void RendererVulkan::Composite(std::span<const Tegra::FramebufferConfig> framebu
     scheduler.DispatchWork();
 #endif
 
-    // Eden Duo: low-latency drift-free 30 fps cap (33,333,333 ns). Paced AFTER submitting the
-    // finished frame to PresentManager (so it displays immediately without filling present_queue)
-    // and BEFORE notifying the guest to begin the next frame. Automatically skipped when built-in
-    // frame generation (LSFG) is enabled.
-    const bool cap_30fps =
-        Settings::values.limit_present_30fps.GetValue() && !Settings::values.frame_gen.GetValue();
-    if (cap_30fps) {
+    // Eden Duo: low-latency drift-free present FPS cap (0 = unlimited, 30 = 30 fps, 40 = 40 fps).
+    const s32 target_cap_fps = Settings::values.frame_gen.GetValue()
+                                   ? 0
+                                   : Settings::values.present_fps_cap.GetValue();
+    if (target_cap_fps > 0) {
         using namespace std::chrono;
-        static constexpr auto kFramePeriod = nanoseconds{33'333'333};
+        const auto frame_period = nanoseconds{1'000'000'000LL / target_cap_fps};
         const auto now = steady_clock::now();
         if (next_present_30fps == steady_clock::time_point{} ||
-            now > next_present_30fps + kFramePeriod) {
-            next_present_30fps = now + kFramePeriod;
+            now > next_present_30fps + frame_period) {
+            next_present_30fps = now + frame_period;
         } else {
             if (now < next_present_30fps) {
                 std::this_thread::sleep_until(next_present_30fps);
             }
-            next_present_30fps += kFramePeriod;
+            next_present_30fps += frame_period;
         }
     } else {
         next_present_30fps = {};

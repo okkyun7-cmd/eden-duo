@@ -265,8 +265,9 @@ void EmulationSession::InitializeSystem(bool reload) {
     if (!reload) {
         // Initialize logging system
         Common::Log::Initialize();
-        Common::Log::SetColorConsoleBackendEnabled(true);
+        Common::Log::SetColorConsoleBackendEnabled(false);
         Common::Log::Start();
+        Common::FlushThreadStartupLogs();
 
         m_input_subsystem.Initialize();
     }
@@ -305,6 +306,7 @@ Core::SystemResultStatus EmulationSession::InitializeEmulation(const std::string
     m_software_keyboard = android_keyboard.get();
     m_system.SetShuttingDown(false);
     m_system.ApplySettings();
+    Common::ReconfigureThreadPlacement();
     DSModSession::ApplySecondScreenOptions(); // DSMod: before Load, which builds the idle page
     Settings::LogSettings();
     m_system.HIDCore().ReloadInputDevices();
@@ -1402,6 +1404,11 @@ void Java_org_yuzu_yuzu_1emu_NativeLibrary_logSettings(JNIEnv* env, jobject jobj
 
 void Java_org_yuzu_yuzu_1emu_NativeLibrary_refreshThreadPolicies(JNIEnv* env, jobject jobj) {
     Common::RefreshThreadPolicies();
+}
+
+void Java_org_yuzu_yuzu_1emu_NativeLibrary_setCurrentThreadToEfficiencyCores(JNIEnv* env,
+                                                                            jobject jobj) {
+    Common::SetCurrentThreadToEfficiencyCores();
 }
 
 jboolean Java_org_yuzu_yuzu_1emu_NativeLibrary_GetDebugKnobAt(JNIEnv* env, jobject jobj, jint index) {

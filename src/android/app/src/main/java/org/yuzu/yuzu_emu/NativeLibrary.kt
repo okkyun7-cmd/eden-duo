@@ -247,6 +247,8 @@ object NativeLibrary {
 
     external fun refreshThreadPolicies()
 
+    external fun setCurrentThreadToEfficiencyCores()
+
     external fun GetDebugKnobAt(index: Int): Boolean
 
     /**

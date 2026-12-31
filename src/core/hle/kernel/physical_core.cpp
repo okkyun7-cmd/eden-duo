@@ -281,7 +281,9 @@ void PhysicalCore::Idle() {
     }
 #endif
     std::unique_lock lk{m_guard};
+    m_waiting = true;
     m_on_interrupt.wait(lk, [this] { return m_is_interrupted.load(std::memory_order_acquire); });
+    m_waiting = false;
 }
 
 bool PhysicalCore::IsInterrupted() const {
@@ -299,8 +301,10 @@ void PhysicalCore::Interrupt() {
     // Add interrupt flag.
     m_is_interrupted = true;
 
-    // Interrupt ourselves.
-    m_on_interrupt.notify_one();
+    // Interrupt ourselves only if Idle() is actually parked on the condvar.
+    if (m_waiting) {
+        m_on_interrupt.notify_one();
+    }
 
     // If there is no thread running, we are done.
     if (arm_interface == nullptr) {

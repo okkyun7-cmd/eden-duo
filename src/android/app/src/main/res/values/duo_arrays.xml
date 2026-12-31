@@ -61,4 +61,14 @@
         <item>1</item>
         <item>2</item>
     </integer-array>
+    <string-array name="presentFpsCapEntries">
+        <item>@string/present_fps_cap_unlimited</item>
+        <item>@string/present_fps_cap_30</item>
+        <item>@string/present_fps_cap_40</item>
+    </string-array>
+    <integer-array name="presentFpsCapValues">
+        <item>0</item>
+        <item>30</item>
+        <item>40</item>
+    </integer-array>
 </resources>

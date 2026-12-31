@@ -957,6 +957,13 @@ abstract class SettingsItem(
             )
             put(
                 SwitchSetting(
+                    BooleanSetting.EXP_PRIME_CORE_ISOLATION,
+                    titleId = R.string.exp_prime_core_isolation,
+                    descriptionId = R.string.exp_prime_core_isolation_description
+                )
+            )
+            put(
+                SwitchSetting(
                     BooleanSetting.TURNIP_TEXFAST,
                     titleId = R.string.turnip_texfast,
                     descriptionId = R.string.turnip_texfast_description
@@ -1054,10 +1061,12 @@ abstract class SettingsItem(
                 )
             )
             put(
-                SwitchSetting(
-                    BooleanSetting.LIMIT_PRESENT_30FPS,
-                    titleId = R.string.limit_present_30fps,
-                    descriptionId = R.string.limit_present_30fps_description
+                SingleChoiceSetting(
+                    IntSetting.PRESENT_FPS_CAP,
+                    titleId = R.string.present_fps_cap,
+                    descriptionId = R.string.present_fps_cap_description,
+                    choicesId = R.array.presentFpsCapEntries,
+                    valuesId = R.array.presentFpsCapValues
                 )
             )
             put(

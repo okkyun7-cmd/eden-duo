@@ -98,13 +98,16 @@ void Scheduler::DispatchWork(bool force) {
     const bool pushed = chunk && !chunk->Empty();
     // A forced dispatch with an empty chunk still wakes the worker when lazy wakes are on, so
     // chunks queued without a wake are never left behind (WaitWorker() waits for an empty queue).
-    bool wake = pushed || (force && lazy);
+    bool wake = pushed;
     if (pushed) {
         std::scoped_lock ql{queue_mutex};
         work_queue.push(std::move(chunk));
-        if (!force && lazy) {
-            wake = worker_waiting && work_queue.size() >= LAZY_WAKE_CHUNKS;
+        if (lazy) {
+            wake = worker_waiting && (force || work_queue.size() >= LAZY_WAKE_CHUNKS);
         }
+    } else if (force && lazy) {
+        std::scoped_lock ql{queue_mutex};
+        wake = worker_waiting && !work_queue.empty();
     }
     if (wake) {
         event_cv.notify_all();
