@@ -1,11 +1,31 @@
 # Eden Duo Fork — Status
 
-- **Updated**: 2026-12-30 13:42
+- **Updated**: 2026-12-31 21:50
 - **Active Branch**: `main`
-- **Verified HEAD**: `d7f4dc3339`
-- **Verified APK**: `EdenDuo-v1.4.1-duo-d7f4dc3-v758.apk` (`29,499,482 B`, SHA-256 `92bf77b4e7429744f125e8f19afd659e71f4f0fa2575e893b97e86cec210495a`, signed with `debug.keystore` matching CI, archived in `SD\APKs\` & `E:\APKs\`)
+- **Verified HEAD**: `daef9ed`
+- **Verified APK**: `EdenDuo-v1.4.1-duo-daef9ed-v758.apk` (`28,795,813 B`, SHA-256 `1234232527f5feb6ee49fa0aae622c170a3f51b7df404b5d8f3734bbc5a51abd`, signed with `debug.keystore` matching CI, bundled Turnip `v7.58` normal + `-auto` default `-auto`, archived in `SD\APKs\` & `<USB>\APKs\`)
 
-## Latest Verified Changes (2026-12-30)
+## Latest Verified Changes (`daef9ed`, 2026-12-31)
+- **Prime Core Isolation without ADPF (`exp_prime_core_isolation`, default ON)** (`thread.h/cpp`, `adpf.h/cpp`, `cpu_manager.cpp`, `workers.cpp`, `native.cpp`, `EmulationActivity.kt`):
+  - General fallback when the allowed cpuset has 0 efficiency cores, `>= 5` cores, and a single strictly faster prime core (RP Duo `top-app` `3-7`): pins `CPUCore_0` to prime (`cpu7`), pins all other emulation/worker/background threads (`CPUCore_1..3`, `GPU`, `VulkanWorker`, `HostTiming`, `VkPipeline*`, `ImageTranscode`, `MotionSensor`) to non-prime (`cpu3-6`), and disables ADPF via lock-free `std::atomic<bool> g_disabled` (`ReportFrameInterval`/`SetTargetWorkDuration`/`AddCurrentThread` return immediately with zero lock/Binder IPC; `g_has_active_session` skips `dlopen`/`getManager` unless an active session exists).
+  - Zero behavior change on devices with efficiency cores (`state.separated == true`) or when the per-game/global setting is OFF (`Common::ReconfigureThreadPlacement()` runs after `ApplySettings()` on launch).
+  - Startup log bug fixed: `Common::FlushThreadStartupLogs()` replays topology & ADPF lines after `Log::Initialize()`.
+- **Forensic Audit Fixes**:
+  - `physical_core.{h,cpp}`: `m_waiting` guarded by `m_guard` to skip redundant `notify_one()` when `Idle()` is not parked (WFE spin untouched).
+  - `vk_scheduler.cpp`: lazy `worker_waiting` check strictly under `queue_mutex` in both pushed and forced-empty dispatch paths.
+  - `thread_worker.h`: `waiters` counter strictly under `queue_mutex` to skip redundant `wait_condition.notify_all()` when nobody waits (shutdown `notify_all` untouched).
+  - `native.cpp`: color console log backend disabled (`SetColorConsoleBackendEnabled(false)`).
+  - `frame_gen.cpp` / `vk_rasterizer.cpp`: `fg_depth_dump_now` 30-frame `stat()` gated behind one-shot `fg_depth_dump_arm`.
+  - `EmulationFragment.kt`: removed SoC overlay 1000ms timer loop (static 1-shot build + `onResume()` refresh); Perf overlay caches `ActivityManager`/`BatteryManager`/`IntentFilter`, shares single `ACTION_BATTERY_CHANGED` sticky intent, reads 1 line of `/proc/self/statm`, and skips redundant `setBackgroundResource()`.
+- **Present FPS Cap UI (`present_fps_cap`, default `0` = Unlimited)** (`settings.h`, `renderer_vulkan.cpp`, `IntSetting.kt`, `SettingsItem.kt`, `RecommendedSettings.kt`, `duo_arrays.xml`, `strings.xml`):
+  - Replaced boolean `limit_present_30fps` with `SwitchableSetting<s32> present_fps_cap` choices: `Unlimited (0) / 30 FPS (30) / 40 FPS (40)` (default `0`, per-game, runtime modifiable, skipped when `frame_gen` is ON).
+- **Live Retroid Pocket Duo Verification (Skyrim, Unplugged Battery Discharging, 60Hz, `Turnip-Duo-v7.58-auto`, `gpubusy ~8.1%`)**:
+  - Stock (`3-7`, ADPF ON): `43.74 fps` (`p2p 22.87ms`, `CPUCore_0/GPU NVOL 157.9/202.0/s`, `4.599 W`).
+  - **Prime Isolation (`CPUCore_0→7`, rest `3-6`, ADPF OFF)**: **`45.93 fps` (`+2.19 fps / +5.0%`)**, `p2p 21.77ms`, `50ms: 0`, `CPU7 1766 MHz 100%`, `CPUCore_0/GPU NVOL 78.7/85.4/s (-50~58%)`, `4.881 W`.
+  - With `present_fps_cap = 30`: `30.46 fps`, **`3.960 W` (`-0.92 W / -19%`)**, `CPU 57.6°C`; with `40`: `41.02 fps`, `4.665 W`.
+  - Final APK smoke check verified: `CPUCore_0 -> 7`, `CPUCore_1..3 / GPU / VulkanWorker / HostTiming / MotionSensor / VkPipelineSeria -> 3-6`, `ADPF disabled while prime core isolation is active`, `prime isolation enabled`.
+
+## Previous Changes (2026-12-30)
 - **Bundled Turnip `v7.58` (normal + `-auto`, default `-auto`)**:
   - Repacked `d7f4dc3` APK with `assets/gpu_drivers/Turnip-Duo-v7.58.zip`, `Turnip-Duo-v7.58-auto.zip`, and `default.txt` (`Turnip-Duo-v7.58-auto.zip`), dropping older `v7.52`/`v5.1`/`faux123` zips (APK `35.0 → 28.1 MB`).
   - Verified on RP Duo: `BundledGpuDrivers` auto-installed both zips into `files/gpu_drivers/` and auto-selected `Turnip-Duo-v7.58-auto.zip` in `config/config.ini`.
@@ -33,4 +53,4 @@
 - Always-1:1 variable FG pacing + display-thread wait (`b7d9b99`), `LSK1 0x3f` pass skipping (`7447bc8`), single internal `Lossless.dll` copy + filename display (`9415b44`), display timing default OFF (`6ae63fe`), Skyrim GPU-stream stencil clear fix (`1278908`), PR `#62` Group A+B (`c412e3b550`), low-latency `limit_present_30fps` (`c5fa5bd`), LSFG Stable v3 (`93403c6`), Gboard fix.
 
 ## Device State
-- **Retroid Pocket Duo (`eaaf5d76`)**: Installed & archived as sole Eden Duo APK in `/storage/348D-C4D3/APKs/EdenDuo-v1.4.1-duo-d7f4dc3-v758.apk` & `E:\APKs\EdenDuo-v1.4.1-duo-d7f4dc3-v758.apk`.
+- **Retroid Pocket Duo (`eaaf5d76`)**: Installed & archived as sole Eden Duo APK in `/storage/348D-C4D3/APKs/EdenDuo-v1.4.1-duo-daef9ed-v758.apk` & `D:\APKs\EdenDuo-v1.4.1-duo-daef9ed-v758.apk`.
