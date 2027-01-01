@@ -63,7 +63,6 @@ jobs:
             sherft2607/turnip-adreno722-duo|latest|Turnip-Duo-v[0-9.]+\.zip|no|sherft2607-
             faux123/turnip-faux123-driver|latest|.*\.zip|no|
             okkyun7-cmd/turnip-duo|latest|Turnip-Duo-v[0-9.]+\.zip|no|
-            okkyun7-cmd/turnip-duo|latest|Turnip-Duo-v[0-9.]+-mixed\.zip|no|
             okkyun7-cmd/turnip-duo|latest|Turnip-Duo-v[0-9.]+-auto\.zip|yes|
         run: |
           set -euo pipefail
