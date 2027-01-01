@@ -85,6 +85,8 @@ public:
         return state.renderpass != VK_NULL_HANDLE;
     }
 
+    bool IsRenderPassActiveFor(const Framebuffer* framebuffer) const;
+
     /// Update the pipeline to the current execution context.
     bool UpdateGraphicsPipeline(GraphicsPipeline* pipeline);
 

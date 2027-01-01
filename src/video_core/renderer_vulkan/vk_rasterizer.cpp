@@ -811,10 +811,14 @@ void RasterizerVulkan::Clear(u32 layer_count) {
     const bool ds_deferrable = !ds_used || !stencil_partial;
     const bool can_defer_clear = ENABLE_DEFERRED_CLEAR && (!regs.clear_control.use_scissor || clear_covers_render_area) &&
                                  regs.clear_surface.layer == 0 &&
-                                 !scheduler.IsRenderPassActive() &&
+                                 !scheduler.IsRenderPassActiveFor(framebuffer) &&
                                  (!use_color || color_full_channels) && ds_deferrable;
     if (!can_defer_clear) {
         scheduler.RequestRenderpass(framebuffer);
+    } else if (scheduler.IsRenderPassActive()) {
+        // Close any lingering render pass belonging to a different framebuffer so this
+        // clear can start the new pass with LOAD_OP_CLEAR (preserving LRZ & fast-clear).
+        scheduler.RequestOutsideRenderPassOperationContext();
     }
 
     query_cache.NotifySegment(true);

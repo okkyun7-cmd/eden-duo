@@ -248,6 +248,17 @@ void Scheduler::FlushDeferredClear() {
     EndRenderPass();
 }
 
+bool Scheduler::IsRenderPassActiveFor(const Framebuffer* framebuffer) const {
+    if (state.renderpass == VK_NULL_HANDLE) {
+        return false;
+    }
+    const VkExtent2D render_area = framebuffer->RenderArea();
+    return framebuffer->RenderPass() == state.requested_renderpass &&
+           framebuffer->Handle() == state.framebuffer &&
+           render_area.width == state.render_area.width &&
+           render_area.height == state.render_area.height;
+}
+
 void Scheduler::RequestRenderpass(const Framebuffer* framebuffer) {
     if (deferred_clear.framebuffer == framebuffer) {
         RealizeDeferredClear();
