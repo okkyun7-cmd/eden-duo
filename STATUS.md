@@ -1,11 +1,26 @@
 # Eden Duo Fork — Status
 
-- **Updated**: 2027-01-01 16:06
+- **Updated**: 2027-01-01 22:47
 - **Active Branch**: `main`
-- **Verified HEAD**: `7c83d09`
-- **Verified APK**: `EdenDuo-v1.4.1-duo-7c83d09-v758.apk` (`32,948,314 B`, SHA-256 `657c78d1e686a8eda320269f26b975e4a2c167cb835f9cf0ad24382442a72cf0`, signed with `debug.keystore` matching CI, bundled Turnip `v7.58` normal + `-auto` default `-auto`, archived in `SD\APKs\` & `<USB>\APKs\`)
+- **Verified HEAD**: `afdbbdf` (`b9c1226` + `afdbbdf`)
+- **Verified APK**: `EdenDuo-v1.4.1-duo-afdbbdf-v758.apk` (`32,948,314 B`, SHA-256 `f82f80e53bb1e793b45220f9077bef543707466fd57387daac9af44477f58ad7`, signed with `debug.keystore` matching CI, bundled Turnip `v7.58` normal + `-auto` default `-auto`, archived in `SD\APKs\`; pending `<USB>\APKs\` sync when `MOVESPEED` is connected)
 
-## Latest Verified Changes (`7c83d09`, 2027-01-01)
+## Latest Verified Changes (`b9c1226` + `afdbbdf`, 2027-01-01)
+- **Fix Adreno LRZ Kills on Pass-Start Clears (2 commits)**:
+  1. `b9c1226` (`vk_render_pass_cache.{h,cpp}`, `vk_texture_cache.{h,cpp}`, `vk_scheduler.{h,cpp}`, `vk_rasterizer.cpp`): Split combined D24S8 deferred clear load ops into independent `depth_clear` (hash bit 33, `variant_key` bit 16) and `stencil_clear` (hash bit 36, `variant_key` bit 18), setting `VkAttachmentDescription::loadOp` and `stencilLoadOp` separately so depth-only clears use `LOAD_OP_CLEAR` + `stencilLoadOp LOAD` instead of `vkCmdClearAttachments`, and guarding MSAA `depth_stencil_discard` behind clearing all present aspects.
+  2. `afdbbdf` (`vk_scheduler.{h,cpp}`, `vk_rasterizer.cpp`): Added `Scheduler::IsRenderPassActiveFor(framebuffer)` and closed lingering render passes of other framebuffers via `RequestOutsideRenderPassOperationContext()` before deferring the clear (previously `!scheduler.IsRenderPassActive()` rejected deferred clears on every `A → Clear(B)` transition).
+- **Live Retroid Pocket Duo Verification (Skyrim Whiterun Gildergreen Plaza, `Turnip-Duo-v7.58-auto`, `present_fps_cap=0`, `frame_gen=OFF`, `exp_prime_core_isolation=ON`, `ADPF OFF`, `CPU7 1766 MHz`)**:
+  - **LRZ (`TU_DEBUG=perf`)**:
+    - `draw 0 CmdClearAttachments`: **`8,281 → 0` (100% eliminated)**.
+    - Remaining mid-pass `CmdClearAttachments` (`draw 1..3`): **`~2/frame`** (`draw 1: 3,420`, `draw 2: 29`, `draw 3: 646` over ~45s; total LRZ-kill rate `~730/s → ~91/s`, `-87%`).
+    - Confirmed LRZ stays active through subsequent draws (`draw 11..193`).
+  - **Clean Wi-Fi ADB FPS (no `TU_DEBUG`, empty `debug.mesa.*`)**:
+    - Post-load warmup (`33.43s`, `1,486f`): `44.41 fps` (`43.71 → 45.42 fps` rising trend); settled steady-state (`15.76s`, `720f`): **`45.62 fps`** (late 5s **`45.93~46.18 fps`**, `p2p mean 21.92 ms`, `p50 16.73 ms`, `p90 33.47 ms`, `>=50ms: 0`), matching `7c83d09` baseline (`46.09 fps`, `p2p 21.70 ms`) with zero visual glitches on shadows/water/stencil and `0` crashes/`VK_ERROR`. (Note: KGSL `gpubusy`/`gpu_busy_percentage` stayed static/0% in non-root ADB shell.)
+- **Decision / Next**:
+  - Hold `turnip-duo` R0009 CI build (remaining mid-pass clears are only ~2/frame and `-auto` chooses GMEM/SYSMEM at `tu_cmd_render()` end-of-pass).
+  - Next target: **Target B (UBWC / render-pass / cross-title analysis)**.
+
+## Previous Verified Changes (`7c83d09`, 2027-01-01)
 - **Upstream Eden Nightly Selective Backports (2 items, non-C++20-module safe)**:
   - `79edc3e` (`src/video_core/buffer_cache/word_manager.h`): `cpu_uploads_clean` (`+16` lines, orthogonal to Duo `200b510`).
   - `db66789` (`src/video_core/engines/sw_blitter/converter.cpp`, `src/tests/video_core/sw_blitter.cpp`, `src/tests/CMakeLists.txt`): CPU 2D software blitter converter fix + unit test (kept `#include "common/container/unordered_map.h"` instead of C++20 `import common.container;`).
@@ -67,4 +82,4 @@
 - Always-1:1 variable FG pacing + display-thread wait (`b7d9b99`), `LSK1 0x3f` pass skipping (`7447bc8`), single internal `Lossless.dll` copy + filename display (`9415b44`), display timing default OFF (`6ae63fe`), Skyrim GPU-stream stencil clear fix (`1278908`), PR `#62` Group A+B (`c412e3b550`), low-latency `limit_present_30fps` (`c5fa5bd`), LSFG Stable v3 (`93403c6`), Gboard fix.
 
 ## Device State
-- **Retroid Pocket Duo**: Installed & archived as sole Eden Duo APK in `/storage/348D-C4D3/APKs/EdenDuo-v1.4.1-duo-7c83d09-v758.apk` & `<USB>\APKs\EdenDuo-v1.4.1-duo-7c83d09-v758.apk` (`SHA-256 657c78d1e686a8eda320269f26b975e4a2c167cb835f9cf0ad24382442a72cf0`).
+- **Retroid Pocket Duo**: Installed & archived as sole Eden Duo APK in `/storage/348D-C4D3/APKs/EdenDuo-v1.4.1-duo-afdbbdf-v758.apk` (`SHA-256 f82f80e53bb1e793b45220f9077bef543707466fd57387daac9af44477f58ad7`; `<USB>\APKs\` sync pending next `MOVESPEED` USB connection).
