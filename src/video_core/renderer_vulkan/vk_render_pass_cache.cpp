@@ -46,7 +46,8 @@ using VideoCore::Surface::SurfaceType;
         VkAttachmentDescription AttachmentDescription(const Device& device, PixelFormat format,
                                                       VkSampleCountFlagBits samples,
                                                       VkAttachmentLoadOp load_op,
-                                                      VkAttachmentStoreOp store_op) {
+                                                      VkAttachmentStoreOp store_op,
+                                                      VkAttachmentLoadOp stencil_load_op) {
             using MaxwellToVK::SurfaceFormat;
 
             const SurfaceType surface_type = GetSurfaceType(format);
@@ -59,11 +60,18 @@ using VideoCore::Surface::SurfaceType;
                 .samples = samples,
                 .loadOp = load_op,
                 .storeOp = store_op,
-                .stencilLoadOp = has_stencil ? load_op : VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+                .stencilLoadOp = has_stencil ? stencil_load_op : VK_ATTACHMENT_LOAD_OP_DONT_CARE,
                 .stencilStoreOp = has_stencil ? store_op : VK_ATTACHMENT_STORE_OP_DONT_CARE,
                 .initialLayout = VK_IMAGE_LAYOUT_GENERAL,
                 .finalLayout = VK_IMAGE_LAYOUT_GENERAL,
             };
+        }
+
+        VkAttachmentDescription AttachmentDescription(const Device& device, PixelFormat format,
+                                                      VkSampleCountFlagBits samples,
+                                                      VkAttachmentLoadOp load_op,
+                                                      VkAttachmentStoreOp store_op) {
+            return AttachmentDescription(device, format, samples, load_op, store_op, load_op);
         }
 
         struct ResolveAspects {
@@ -172,14 +180,18 @@ VkRenderPass RenderPassCache::Get(const RenderPassKey& key) {
             .attachment = num_colors,
             .layout = VK_IMAGE_LAYOUT_GENERAL,
         };
-        const VkAttachmentLoadOp depth_load_op = key.depth_stencil_clear
+        const VkAttachmentLoadOp depth_load_op = key.depth_clear
                                                      ? VK_ATTACHMENT_LOAD_OP_CLEAR
                                                      : VK_ATTACHMENT_LOAD_OP_LOAD;
+        const VkAttachmentLoadOp stencil_load_op = key.stencil_clear
+                                                       ? VK_ATTACHMENT_LOAD_OP_CLEAR
+                                                       : VK_ATTACHMENT_LOAD_OP_LOAD;
         const VkAttachmentStoreOp depth_store_op = key.depth_stencil_discard
                                                        ? VK_ATTACHMENT_STORE_OP_DONT_CARE
                                                        : VK_ATTACHMENT_STORE_OP_STORE;
         descriptions.push_back(AttachmentDescription(*device, key.depth_format, key.samples,
-                                                     depth_load_op, depth_store_op));
+                                                     depth_load_op, depth_store_op,
+                                                     stencil_load_op));
     }
     std::array<VkAttachmentReference, 8> resolve_references{};
     const bool do_resolve_color =

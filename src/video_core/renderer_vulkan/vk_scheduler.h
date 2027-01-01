@@ -68,8 +68,9 @@ public:
     /// Defers a full-attachment color clear so it becomes the next render pass.
     bool DeferColorClear(const Framebuffer* framebuffer, u32 rt_slot, const VkClearValue& value);
 
-    /// Defers a full depth/stencil clear so it becomes the next render pass.
-    bool DeferDepthStencilClear(const Framebuffer* framebuffer, const VkClearValue& value);
+    /// Defers a full depth and/or stencil clear so it becomes the next render pass.
+    bool DeferDepthStencilClear(const Framebuffer* framebuffer, bool clear_depth,
+                                bool clear_stencil, const VkClearValue& value);
 
     /// Realizes any pending deferred clear before its framebuffer can be moved or freed.
     void FlushDeferredClear();
@@ -315,7 +316,8 @@ private:
         const Framebuffer* framebuffer = nullptr;
         u32 color_clear_mask = 0;
         std::array<VkClearValue, 8> color_values{};
-        bool depth_stencil = false;
+        bool depth_clear = false;
+        bool stencil_clear = false;
         VkClearValue depth_stencil_value{};
     };
 

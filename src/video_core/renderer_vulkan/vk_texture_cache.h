@@ -265,8 +265,8 @@ public:
         return render_pass_key;
     }
 
-    [[nodiscard]] VkRenderPass RenderPassVariant(u32 color_clear_mask, bool depth_stencil_clear,
-                                                 u32 color_discard_mask,
+    [[nodiscard]] VkRenderPass RenderPassVariant(u32 color_clear_mask, bool depth_clear,
+                                                 bool stencil_clear, u32 color_discard_mask,
                                                  bool depth_stencil_discard) const;
 
     [[nodiscard]] VkExtent2D RenderArea() const noexcept {

@@ -182,10 +182,15 @@ void Scheduler::RealizeDeferredClear() {
     }
     const u32 color_discard_mask =
         dc.framebuffer->DiscardsMsaaColor() ? dc.color_clear_mask : 0u;
+    const bool all_ds_cleared =
+        (!dc.framebuffer->HasAspectDepthBit() || dc.depth_clear) &&
+        (!dc.framebuffer->HasAspectStencilBit() || dc.stencil_clear);
     const bool depth_stencil_discard =
-        dc.depth_stencil && dc.framebuffer->DiscardsMsaaDepthStencil();
+        (dc.depth_clear || dc.stencil_clear) && all_ds_cleared &&
+        dc.framebuffer->DiscardsMsaaDepthStencil();
     const VkRenderPass renderpass = dc.framebuffer->RenderPassVariant(
-        dc.color_clear_mask, dc.depth_stencil, color_discard_mask, depth_stencil_discard);
+        dc.color_clear_mask, dc.depth_clear, dc.stencil_clear, color_discard_mask,
+        depth_stencil_discard);
     EndRenderPass();
     BeginRenderPassImpl(dc.framebuffer, renderpass, clear_values.data(), count);
     // The variant only differs in its load operations, so the draws that follow can stay in this
@@ -211,17 +216,27 @@ bool Scheduler::DeferColorClear(const Framebuffer* framebuffer, u32 rt_slot,
     return true;
 }
 
-bool Scheduler::DeferDepthStencilClear(const Framebuffer* framebuffer, const VkClearValue& value) {
+bool Scheduler::DeferDepthStencilClear(const Framebuffer* framebuffer, bool clear_depth,
+                                       bool clear_stencil, const VkClearValue& value) {
     if (IsRenderPassActive()) {
         return false;
+    }
+    if (!clear_depth && !clear_stencil) {
+        return true;
     }
     if (deferred_clear.framebuffer != nullptr && deferred_clear.framebuffer != framebuffer) {
         RealizeDeferredClear();
         EndRenderPass();
     }
     deferred_clear.framebuffer = framebuffer;
-    deferred_clear.depth_stencil = true;
-    deferred_clear.depth_stencil_value = value;
+    if (clear_depth) {
+        deferred_clear.depth_clear = true;
+        deferred_clear.depth_stencil_value.depthStencil.depth = value.depthStencil.depth;
+    }
+    if (clear_stencil) {
+        deferred_clear.stencil_clear = true;
+        deferred_clear.depth_stencil_value.depthStencil.stencil = value.depthStencil.stencil;
+    }
     return true;
 }
 

@@ -808,9 +808,7 @@ void RasterizerVulkan::Clear(u32 layer_count) {
     const bool stencil_partial = effective_use_stencil && framebuffer->HasAspectStencilBit() &&
                                  effective_stencil_mask != 0xFF && effective_stencil_mask != 0;
     const bool ds_used = use_depth || effective_use_stencil;
-    const bool ds_deferrable =
-        !ds_used || ((!framebuffer->HasAspectDepthBit() || use_depth) &&
-                     (!framebuffer->HasAspectStencilBit() || effective_use_stencil) && !stencil_partial);
+    const bool ds_deferrable = !ds_used || !stencil_partial;
     const bool can_defer_clear = ENABLE_DEFERRED_CLEAR && (!regs.clear_control.use_scissor || clear_covers_render_area) &&
                                  regs.clear_surface.layer == 0 &&
                                  !scheduler.IsRenderPassActive() &&
@@ -890,7 +888,9 @@ void RasterizerVulkan::Clear(u32 layer_count) {
         VkClearValue ds_value{};
         ds_value.depthStencil.depth = regs.clear_depth;
         ds_value.depthStencil.stencil = effective_clear_stencil;
-        scheduler.DeferDepthStencilClear(framebuffer, ds_value);
+        scheduler.DeferDepthStencilClear(
+            framebuffer, (aspect_flags & VK_IMAGE_ASPECT_DEPTH_BIT) != 0,
+            (aspect_flags & VK_IMAGE_ASPECT_STENCIL_BIT) != 0, ds_value);
     } else {
         scheduler.Record([clear_depth = regs.clear_depth, clear_stencil = effective_clear_stencil,
                           clear_rect, aspect_flags](vk::CommandBuffer cmdbuf) {
