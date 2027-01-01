@@ -1,11 +1,25 @@
 # Eden Duo Fork — Status
 
-- **Updated**: 2026-12-31 21:50
+- **Updated**: 2027-01-01 16:06
 - **Active Branch**: `main`
-- **Verified HEAD**: `daef9ed`
-- **Verified APK**: `EdenDuo-v1.4.1-duo-daef9ed-v758.apk` (`28,795,813 B`, SHA-256 `1234232527f5feb6ee49fa0aae622c170a3f51b7df404b5d8f3734bbc5a51abd`, signed with `debug.keystore` matching CI, bundled Turnip `v7.58` normal + `-auto` default `-auto`, archived in `SD\APKs\` & `<USB>\APKs\`)
+- **Verified HEAD**: `7c83d09`
+- **Verified APK**: `EdenDuo-v1.4.1-duo-7c83d09-v758.apk` (`32,948,314 B`, SHA-256 `657c78d1e686a8eda320269f26b975e4a2c167cb835f9cf0ad24382442a72cf0`, signed with `debug.keystore` matching CI, bundled Turnip `v7.58` normal + `-auto` default `-auto`, archived in `SD\APKs\` & `<USB>\APKs\`)
 
-## Latest Verified Changes (`daef9ed`, 2026-12-31)
+## Latest Verified Changes (`7c83d09`, 2027-01-01)
+- **Upstream Eden Nightly Selective Backports (2 items, non-C++20-module safe)**:
+  - `79edc3e` (`src/video_core/buffer_cache/word_manager.h`): `cpu_uploads_clean` (`+16` lines, orthogonal to Duo `200b510`).
+  - `db66789` (`src/video_core/engines/sw_blitter/converter.cpp`, `src/tests/video_core/sw_blitter.cpp`, `src/tests/CMakeLists.txt`): CPU 2D software blitter converter fix + unit test (kept `#include "common/container/unordered_map.h"` instead of C++20 `import common.container;`).
+- **Live Retroid Pocket Duo Verification (Skyrim Whiterun Gildergreen Plaza, `Turnip-Duo-v7.58-auto`, `gpu_fence_behavior=0 (Immediate)`, `present_fps_cap=0`, `frame_gen=OFF`, `exp_prime_core_isolation=ON`)**:
+  - **2-item final (`7c83d09`)**: **`46.09 fps`** (`p2p 21.70 ms`, `1,513f / 32.83s`), `CPU7 1766 MHz`, `CPUCore_0 → 7` / rest `3-6`, `ADPF disabled`, `0` crashes / `0` `VK_ERROR` / `0` flicker.
+- **Excluded Upstream Candidates (no separate branch kept per single-branch `main` policy)**:
+  - `8aeb5cd` (`src/video_core/query_cache/query_cache.h`: preserve occlusion query publication order) and `79edc3e` `keep_dirty` 4-spot set (`buffer_cache_base.h`: `PendingDownload{copies, valid}` replacing `async_downloads`; `buffer_cache.h`: `ClearDownload`, `CommitAsyncFlushesHigh` `batch.valid.Add`, `PopAsyncBuffers` `keep_dirty` without `LazyRelease`):
+    - **Exclusion reason**: On the exact same Skyrim save under identical test conditions, regressed FPS by **`-1.23 fps (-2.7%)`** (`46.09 → 44.86 fps`, `p2p 21.70 → 22.29 ms`). Hashes and 4-spot notes are retained here for future reference if another title requires them.
+  - C++20 named module conversion commits (`bdfc5a1`, `5ef642f`, `6c5e4e1`) and `79edc3e` large-SSBO / staging / MultiDrawIndirectCount changes remain held.
+- **Measurement Guardrails**:
+  - Compare A/B strictly under the **same connection mode** (e.g., offline vs offline, or Wi-Fi ADB vs Wi-Fi ADB; use `<device ip>` in docs instead of actual device/network IPs).
+  - For power and NVOL comparisons, measure **unplugged discharging with zero ADB connection and zero periodic polling**.
+
+## Previous Verified Changes (`daef9ed`, 2026-12-31)
 - **Prime Core Isolation without ADPF (`exp_prime_core_isolation`, default ON)** (`thread.h/cpp`, `adpf.h/cpp`, `cpu_manager.cpp`, `workers.cpp`, `native.cpp`, `EmulationActivity.kt`):
   - General fallback when the allowed cpuset has 0 efficiency cores, `>= 5` cores, and a single strictly faster prime core (RP Duo `top-app` `3-7`): pins `CPUCore_0` to prime (`cpu7`), pins all other emulation/worker/background threads (`CPUCore_1..3`, `GPU`, `VulkanWorker`, `HostTiming`, `VkPipeline*`, `ImageTranscode`, `MotionSensor`) to non-prime (`cpu3-6`), and disables ADPF via lock-free `std::atomic<bool> g_disabled` (`ReportFrameInterval`/`SetTargetWorkDuration`/`AddCurrentThread` return immediately with zero lock/Binder IPC; `g_has_active_session` skips `dlopen`/`getManager` unless an active session exists).
   - Zero behavior change on devices with efficiency cores (`state.separated == true`) or when the per-game/global setting is OFF (`Common::ReconfigureThreadPlacement()` runs after `ApplySettings()` on launch).
@@ -53,4 +67,4 @@
 - Always-1:1 variable FG pacing + display-thread wait (`b7d9b99`), `LSK1 0x3f` pass skipping (`7447bc8`), single internal `Lossless.dll` copy + filename display (`9415b44`), display timing default OFF (`6ae63fe`), Skyrim GPU-stream stencil clear fix (`1278908`), PR `#62` Group A+B (`c412e3b550`), low-latency `limit_present_30fps` (`c5fa5bd`), LSFG Stable v3 (`93403c6`), Gboard fix.
 
 ## Device State
-- **Retroid Pocket Duo (`eaaf5d76`)**: Installed & archived as sole Eden Duo APK in `/storage/348D-C4D3/APKs/EdenDuo-v1.4.1-duo-daef9ed-v758.apk` & `D:\APKs\EdenDuo-v1.4.1-duo-daef9ed-v758.apk`.
+- **Retroid Pocket Duo**: Installed & archived as sole Eden Duo APK in `/storage/348D-C4D3/APKs/EdenDuo-v1.4.1-duo-7c83d09-v758.apk` & `<USB>\APKs\EdenDuo-v1.4.1-duo-7c83d09-v758.apk` (`SHA-256 657c78d1e686a8eda320269f26b975e4a2c167cb835f9cf0ad24382442a72cf0`).
