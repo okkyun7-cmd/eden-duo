@@ -1,9 +1,16 @@
 # Eden Duo Fork — Status
 
-- **Updated**: 2027-01-01 22:47
+- **Updated**: 2027-01-02 10:12
 - **Active Branch**: `main`
-- **Verified HEAD**: `afdbbdf` (`b9c1226` + `afdbbdf`)
-- **Verified APK**: `EdenDuo-v1.4.1-duo-afdbbdf-v758.apk` (`32,948,314 B`, SHA-256 `f82f80e53bb1e793b45220f9077bef543707466fd57387daac9af44477f58ad7`, signed with `debug.keystore` matching CI, bundled Turnip `v7.58` normal + `-auto` default `-auto`, archived in `SD\APKs\`; pending `<USB>\APKs\` sync when `MOVESPEED` is connected)
+- **Verified HEAD**: `2ef4223` (code identical to `afdbbdf`, CI 3-driver bundling updated on top of `226b561`)
+- **Verified APK**: `EdenDuo-v1.4.1-duo-565d55a-v761.apk` (`31,549,795 B`, SHA-256 `6ee30b2f1f3cab53d9733881533d7c062505960a7437dcb2af0b22255e1c97c6`, signed with `debug.keystore` matching CI, bundled Turnip `v7.61` 3-driver set `base`/`-auto`/`-cool` with default `-cool`, archived in `SD\APKs\` and `<USB>\APKs\`)
+
+## 3-Driver Turnip Duo `v7.61` Bundling & Build-Speed Rule (`2ef4223`, 2027-01-02)
+- **`.github/workflows/build-android.yml` & Local Incremental Build**: Updated bundled Turnip driver set to strictly our 3 `okkyun7-cmd/turnip-duo` packages (**`base`**, **`-auto`**, **`-cool` (default)**; removed legacy `sherft2607`/`faux123`/`-mixed`).
+- **Verified Live on RP Duo**: Installed `EdenDuo-v1.4.1-duo-565d55a-v761.apk` via `adb install -r`; `BundledGpuDrivers` auto-copied all 3 `v7.61` zips and auto-selected `driver_path = .../Turnip-Duo-v7.61-cool.zip`. Archived in `SD\APKs\` and `<USB>\APKs\` (replacing `afdbbdf-v758`).
+- **Build-Speed Guardrail (Future Eden Work)**:
+  1. Put future Duo-only settings in a dedicated header (e.g., `duo_settings.h`) included only by the few files that use them, instead of `src/common/settings.h`, to avoid triggering 200+ file recompiles & ccache misses.
+  2. For driver-only (`assets/gpu_drivers/`) updates with zero C++/Kotlin edits, consider adding an `-AssetsRepack` fast mode to `eden-duo-build.ps1` (ZIP swap + `zipalign` + `apksigner`, ~5 s vs ~7 min full Gradle/R8).
 
 ## Latest Verified Changes (`b9c1226` + `afdbbdf`, 2027-01-01)
 - **Fix Adreno LRZ Kills on Pass-Start Clears (2 commits)**:
