@@ -60,10 +60,9 @@ jobs:
           # the standard package, not -p1/-lrz variants) | default (yes/no) | file name prefix
           # (keeps two repos' "Turnip-Duo-vX.zip" from colliding)
           DRIVERS: |
-            sherft2607/turnip-adreno722-duo|latest|Turnip-Duo-v[0-9.]+\.zip|no|sherft2607-
-            faux123/turnip-faux123-driver|latest|.*\.zip|no|
             okkyun7-cmd/turnip-duo|latest|Turnip-Duo-v[0-9.]+\.zip|no|
-            okkyun7-cmd/turnip-duo|latest|Turnip-Duo-v[0-9.]+-auto\.zip|yes|
+            okkyun7-cmd/turnip-duo|latest|Turnip-Duo-v[0-9.]+-auto\.zip|no|
+            okkyun7-cmd/turnip-duo|latest|Turnip-Duo-v[0-9.]+-cool\.zip|yes|
         run: |
           set -euo pipefail
           out=src/android/app/src/main/assets/gpu_drivers
